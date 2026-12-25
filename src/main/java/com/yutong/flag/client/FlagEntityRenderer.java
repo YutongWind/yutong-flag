@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import com.yutong.flag.YutongFlag;
 import com.yutong.flag.entity.FlagEntity;
+import com.yutong.flag.logic.FlagSoftWave;
 import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -18,12 +19,16 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
-/** Integer-space quadrilateral with native-alpha RGBA texture and a free rigid transform. */
+/**
+ * Native-alpha flag surface with a free rigid transform and a client-only soft wave.
+ * The image remains flat in its own pose; only render-time vertices leave that plane.
+ */
 @OnlyIn(Dist.CLIENT)
 public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
     private static final ResourceLocation FALLBACK =
             new ResourceLocation(YutongFlag.MODID, "textures/entity/flag_entity.png");
     private static final float HEIGHT = 1.5F;
+    private final float[] waveVertices = new float[FlagSoftWave.vertexCount() * FlagSoftWave.STRIDE];
 
     public FlagEntityRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -64,27 +69,48 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         poseStack.mulPose(Axis.ZP.rotationDegrees(entity.getRoll()));
         poseStack.scale(entity.getScale(), entity.getScale(), entity.getScale());
 
+        // The wave is a visual sampling of the cloth surface only. Its clock is
+        // the interpolated client age, so it stays smooth between server ticks
+        // and never changes the authoritative position used by movement.
+        double waveSeconds = (entity.tickCount + partialTicks) / 20.0D;
+        FlagSoftWave.fillGrid(width, HEIGHT, waveSeconds, waveVertices);
+
         PoseStack.Pose pose = poseStack.last();
-        Matrix4f position = pose.pose();
-        Matrix3f normal = pose.normal();
         VertexConsumer vertex = buffers.getBuffer(RenderType.entityTranslucent(texture));
-        float left = -width / 2.0F;
-        float right = width / 2.0F;
-        float bottom = -HEIGHT / 2.0F;
-        float top = HEIGHT / 2.0F;
-        addVertex(vertex, position, normal, left, bottom, 0.0F, 0.0F, 1.0F);
-        addVertex(vertex, position, normal, right, bottom, 0.0F, 1.0F, 1.0F);
-        addVertex(vertex, position, normal, right, top, 0.0F, 1.0F, 0.0F);
-        addVertex(vertex, position, normal, left, top, 0.0F, 0.0F, 0.0F);
+        for (int row = 0; row < FlagSoftWave.ROWS; row++) {
+            for (int col = 0; col < FlagSoftWave.COLUMNS; col++) {
+                // Counter-clockwise from the bottom-left of each cell, matching
+                // the winding of the former single quad.
+                addVertex(vertex, pose, vertexAt(col, row + 1),
+                        uv(col, FlagSoftWave.COLUMNS), uv(row + 1, FlagSoftWave.ROWS));
+                addVertex(vertex, pose, vertexAt(col + 1, row + 1),
+                        uv(col + 1, FlagSoftWave.COLUMNS), uv(row + 1, FlagSoftWave.ROWS));
+                addVertex(vertex, pose, vertexAt(col + 1, row),
+                        uv(col + 1, FlagSoftWave.COLUMNS), uv(row, FlagSoftWave.ROWS));
+                addVertex(vertex, pose, vertexAt(col, row),
+                        uv(col, FlagSoftWave.COLUMNS), uv(row, FlagSoftWave.ROWS));
+            }
+        }
         poseStack.popPose();
         super.render(entity, entityYaw, partialTicks, poseStack, buffers, packedLight);
     }
 
-    private static void addVertex(VertexConsumer vertex, Matrix4f position, Matrix3f normal,
-                                  float x, float y, float z, float u, float v) {
-        vertex.vertex(position, x, y, z).color(255, 255, 255, 255).uv(u, v)
+    private int vertexAt(int col, int row) {
+        return (row * (FlagSoftWave.COLUMNS + 1) + col) * FlagSoftWave.STRIDE;
+    }
+
+    private static float uv(int index, int subdivisions) {
+        return index / (float) subdivisions;
+    }
+
+    private void addVertex(VertexConsumer vertex, PoseStack.Pose pose, int at, float u, float v) {
+        Matrix4f position = pose.pose();
+        Matrix3f normal = pose.normal();
+        int brightness = Math.round(waveVertices[at + 6] * 255.0F);
+        vertex.vertex(position, waveVertices[at], waveVertices[at + 1], waveVertices[at + 2])
+                .color(brightness, brightness, brightness, 255).uv(u, v)
                 .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
-                .normal(normal, 0.0F, 0.0F, 1.0F).endVertex();
+                .normal(normal, waveVertices[at + 3], waveVertices[at + 4], waveVertices[at + 5]).endVertex();
     }
 
     /** Same clockwise quarter turns as the blockstate model variants (y=0/90/180/270). */

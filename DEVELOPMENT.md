@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前发行版本：**0.1.0-r07**（r04 功能集 + 旗杆/旗面朝向 + 平滑匀速运动）。运行说明与用户操作见 [README.md](README.md)，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的最终构建记录及 r05/r06/r07 的变更与验证记录见本文件末尾。r06→r07 网络协议由 2 升至 3，客户端与服务端必须同时升级。
+当前发行版本：**0.1.0-r08**（r04 功能集 + 旗杆/旗面朝向 + 平滑匀速运动 + 客户端柔波原型）。运行说明与用户操作见 [README.md](README.md)，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r08 的变更与验证记录见本文件末尾。r07 的网络协议为 3；r07→r08 未改协议或存档格式，柔波只在 r08 客户端上显示。
 
 ## r04 需求对照
 
@@ -24,7 +24,7 @@
 - `registry/ModBlocks`：四段注册、统一金属属性与体素形状。`FlagStructure` 的体素形状是依据模型包围盒的轴对齐近似，斜肋条/斜摇把的选中与碰撞不是渲染网格的精确逐三角碰撞；选择哪个方块仍由 Minecraft 的体素命中决定。
 - `resources/assets/yutong_flag/models/block/*.json`：直接处理过的四份 Blockbench 导出。保留 faces 的 UV/旋转/原点，父模型为 `minecraft:block/block`，粒子贴图引用各部件图集。`textures/block/` 图集和 `textures/entity/flag_entity.png` 为静态资源。
 - `entity/FlagEntity`：旗面、运动、同步外观；`getBoundingBoxForCulling` 使用覆盖最坏比例与当前 scale/offset 的保守世界 AABB，`shouldRenderAtSqrDistance` 始终为真，避免大图/偏移被视锥或距离错误剔除。服务端不依赖客户端图片像素尺寸。
-- `client/FlagEntityRenderer`：正交投影下按朝向旋转并围绕旗面中心缩放，偏移按世界轴应用；纹理从客户端缓存取得，透明由 PNG alpha 正常混合。渲染不使用运动本身来改外观变换。
+- `client/FlagEntityRenderer`：按朝向旋转并围绕旗面中心缩放，偏移按世界轴应用；纹理从客户端缓存取得，透明由 PNG alpha 正常混合。渲染不使用运动本身来改外观变换。r08 在用户变换之后把旗面细分成 32×24 网格，用客户端 `tickCount + partialTicks` 驱动 `logic/FlagSoftWave` 的固定柔波参数；上缘固定、底缘自由，带浅层明暗。它只是客户端布料显示，不写 NBT、不改实体位置或服务端协议，网络/运动/渲染的权威边界不变。
 - `client/ClientImageCache`：本地候选用 `DynamicTexture` 预览；服务器规范图片按 ID 下载、注册/替换动态纹理、引用计数与释放；未加载时用动态占位/小图。网络收包切回渲染线程。
 - `network/ModNetwork`、`ImageTransferManager`：定义独立协议版本；服务端处理 OpenGui、FlagAction、Style、Gallery、ImageRequest、UploadChunk；同步 `FlagSnapshot`/`Result`。图片上传只在完整接收并验证后写入，按每玩家速率/字节和全局内存预算限额。
 - `logic/FlagSavedData`、`FlagRecord`、`FlagService`：存档记录以 UUID 和唯一小写名称索引，保存维度、特殊杆、激活实体关系、运动与图片/transform；`removeAll` 处理同一拆除范围内所有绑定。客户端从不直接改实体字段。
@@ -38,6 +38,7 @@
 - 新移动替换旧目标并保存 `targetY`、`moveSpeed`、剩余 ticks 等权威字段；客户端按同步的起点、终点、时长与已进行 tick 连续线性采样显示，服务端仍是位置权威。服务器保存/加载时保持正在执行的运动；最终 tick 吸附并停止。
 - 图片成功后变更记录 imageId 并同步实体属性到跟踪者；客户端 viewer 收到同步向服务端发 ImageRequest，再在客户端缓存登记。未请求成功不会显示伪造的服务器 ID。
 - r07：特殊杆拥有四向 `facing`，按玩家放置时的面向取反方向（摇把始终位于放置者右手边）；模型/碰撞及绑定旗面共用该水平基准。朝向写入旗杆记录与旗面 NBT，旧记录缺失时默认 `north`。旗面的世界轴偏移仍按世界轴，图片原始 XY、缩放与用户的 yaw/pitch/roll 相对旗杆基准朝向。
+- r08：所有绘制的旗面在固定变换上叠加柔波，固定 3.8 秒周期、深度主摆约 0.12 局部单位并沿自由边渐强；附加底缘左右约 0.04、提落约 0.055 的轻摆以让正面也能看出布料起伏。波浪顶边保持平直固定，颜色亮度范围约 0.72～1.0。没有新增配置项、网络包或服务端逻辑。
 
 ## 配置、资源与安全边界
 
@@ -66,6 +67,8 @@
 | 最终 `build` 与 jar 内容核对 | 见本文件末尾“最终构建记录”；以那一次成功结果为准 |
 | r07 `logicTest` | **18 tests found / 18 successful**；新增每服务端 tick 等距与小数 tick 客户端线性采样测试，见末尾 r07 记录 |
 | r07 `build` / `runServer` | 构建成功，成品 139,457 字节 / 108 条目；专用服务端冒烟 100 tick 正常停服，详见末尾 r07 记录；真实客户端视觉交互未自动验收 |
+| r08 `logicTest` / `build` | **25 tests found / 25 successful / 0 failed**；构建成功，成品 143,941 字节 / 110 条目，详见末尾 r08 记录 |
+| r08 `runServer` | 首次带 `--offline --info` 的尝试停在 Gradle 依赖 transform；去掉这些参数重试后 BUILD SUCCESSFUL in 33s，80 tick 正常停服保存，详见末尾 r08 记录 |
 
 以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
@@ -81,6 +84,7 @@
 
 ## 版本与发布记录
 
+- **0.1.0-r08**：客户端柔波原型，32×24 细分网格、固定相位/幅值/约 3.8 秒周期；所有显示旗面自动生效，独立于权威升降与用户变换。仅客户端视觉，不改协议（仍为 3）、存档或配置；需 r08 客户端才可见。详见末尾 r08 记录。
 - **0.1.0-r07**：特殊杆按放置方向确定朝向，摇把处于放置者右手；模型、碰撞形状、绑定旗面及用户的旋转随该朝向定位。移动改为每服务端 tick 等距推进，客户端逐帧连续线性采样，网络协议升至 3；两端需同时更换，旧存档默认朝北。
 - **0.1.0-r06**：实机确认 r05 界面与命令修复生效后，进一步修复图库命令的源文件名易用性：`/flag gallery kaz_01 flag_1` 可省略 `.png`；`/flag image flag_1 kaz_01` 可按图库源名称导入并应用，不再要求玩家先查 64 位规范哈希。仍为 OP 专用、仅限库目录 basename、不改动 PNG 校验/内容哈希/网络协议。
 - **0.1.0-r05**：根据用户 2026-12-25 的真实 Forge 客户端截图与日志修复：`/flag gallery <filename> <flagName>` 读错参数名导致命令异常；GUI“向上”/“向下”按钮重合导致文字重叠；空图预览改用明确提示文字，不再把红色旧占位当作用户图片；本地选图后提示还需点击上传。功能、指令名称、网络协议和资源路径未变。
@@ -89,7 +93,7 @@
 - `0.1.0-r02`：修复激活但实体缺失被误重建的中间构建；历史 `mods.toml` 元数据问题由 r03 修正。
 - `0.1.0-r01`：首次可构建骨架，只保留为历史产物。
 
-## 最终构建记录
+## r04 最终构建记录（历史）
 
 以下为 2026-12-25 最终实际执行结果：
 
@@ -149,3 +153,22 @@
 - **产物**：`build/libs/yutong-flag-0.1.0-r07.jar`，**139,457 字节**，108 个条目，SHA-256 `30521F6ECA41D2CDF433EE6572A962845C11AC9261967E19EDF44958B66F2512`。解包 `META-INF/mods.toml` 确认 `version="0.1.0-r07"`、`modId="yutong_flag"`、Forge `[47,)`、Minecraft `[1.20.1,1.21)`；`flag_pole_special.json` 有 8 个变体。成品类经 `javap` 确认 `PROTOCOL="3"`、`SpecialFlagBlock.FACING`、实体同步朝向、客户端 `getRenderY` 采样入口及 `FlagMotion.sampleY` 等存在。r01–r07 七枚构建产物均保留，未清理。
 - **专用服务端冒烟**：`mc_gradle runServer --no-daemon --console=plain -PsmokeTicks=100` → **BUILD SUCCESSFUL in 29s**；Forge 47.4.0 / Java 17.0.8 / Minecraft 1.20.1，`Done (2.447s)!`，100 tick 后自动停服，三个维度保存完成，无模组异常。日志的 `0.1.0-r05 -> 0.1.0-r07` 为开发缓存旧版本提示，最终 jar 内元数据已单独核对。
 - **验收边界**：本机自动验证覆盖编译、单元逻辑、资源/字节码及专用服务端加载；尚未由本代理在真实 OpenGL 客户端中亲手旋转四个方向逐帧观看运动，也未修改用户的测试客户端。两端替换 r07 后，建议面向四个方向各放一座最小结构确认摇把在右手、旗面原始 XY 与旋转跟随，再运行一次长距离/数秒运动查看连续观感；发现偏差请提供截图或日志继续修。
+
+## r08 客户端柔波原型
+
+用户确认 r07 正常后，要求试做一个柔波效果。本轮仅增加客户端程序化布面波动，不引入风场模拟、预设、编辑器、红石或新的服务端指令；r07 的权威运动和四向基准未改。
+
+### 实现摘要
+
+- **纯数学采样**：新增 `logic/FlagSoftWave`，不依赖 Minecraft 类。网格 `COLUMNS=32`、`ROWS=24`，825 个顶点；`sample(u,s,width,height,timeSeconds)` 返回位置、法线和柔和明暗，`fillGrid(...)` 复用 renderer 的 `float[]`，不在每帧分配网格对象。`u` 从左到右、`s` 从上缘 0 到下缘 1。
+- **造型与节奏**：上缘无位移且明亮；`s^1.45` 包络使摆幅向下渐增。空间波长目标约 2.4 格，但宽度越窄周期数越少，底缘能看出单次拱起；主波叠加少量次谐波，深度摆幅约 0.12 局部单位。底缘另有约 0.04 的左右轻摆和约 0.055 的上下提落，让正面也能察觉连续变形，而非仅贴图明暗变化。零位移区保持完全平整，避免挂接边缘脱离杆身。
+- **帧间连续与渲染**：renderer 用实体的 `tickCount + partialTicks` 换算秒，把同一高度/图片宽高输入网格；每格发两个三角形并携带随波形变化的法线与亮度。颜色仍用 RGBA alpha，保留透明图片；渲染只用既有 pose 变换栈，不写实体的权威 Y、不发网络包。服务器未安装客户端类也不会加载它。
+- **范围与限制**：当前是固定参数原型，无启用开关或配置项；无论是否应用图片、是否正在移动都会播放。它只让悬挂旗面产生柔波，不模拟迎风飞展、整根旗杆摇晃、布料碰撞或撕裂。客户端 `FlagEntityRenderer` 仍负责所有视觉；测试不替代真实 OpenGL 观感验收。
+
+### r08 最终实际验证结果（2026-12-25）
+
+- **构建与测试**：`mc_gradle build --offline --no-daemon --console=plain --info` → **BUILD SUCCESSFUL in 13s**，10 个任务（7 executed、3 up-to-date），主代码、资源处理、重混淆、打包与测试完成，无编译错误；仅既有弃用 API 提示。`logicTest`：**25 tests found / 25 successful / 0 failed / 0 skipped**，8 个容器全成功（原 18 项 + 新 `FlagSoftWaveTest` 7 项）。
+- **柔波自动测试覆盖**：顶边固定且平直全亮；沿自由边渐强的位移包络与幅度上限；时间推进连续且周期复现；帧间小步长变化；每点有限且归一法线、明暗受限；底缘面内轻摆非零且受限；复用的 `float[]` 与直接采样逐项一致；非法宽高/时间/边界值回退且无 NaN；输入数组过短或为空明确拒绝。测试证明数学属性，不等同实机视觉观感。
+- **产物**：`build/libs/yutong-flag-0.1.0-r08.jar`，**143,941 字节**，110 个条目，SHA-256 `081E23FDFB230B94A0E75C743937B486FABE1E36BE4D897A9328A17E35C5E087`。实际解包 `META-INF/mods.toml` 的 `version="0.1.0-r08"`、`modId="yutong_flag"`，MANIFEST `Implementation-Version: 0.1.0-r08`；成品包含 `FlagSoftWave.class`、`FlagSoftWave$Sample.class`、`FlagEntityRenderer.class` 及内部类。r01～r08 全部八枚 jar 保留，未执行清理。柔波数学与渲染在最终构建前已编译；最终构建及成品类核对覆盖补强后的版本。
+- **专用服务端冒烟**：首次 `mc_gradle runServer` 带 `--offline --no-daemon --console=plain --info` 及随后直接 wrapper 的同类离线重试，均停在 ForgeGradle 的依赖 instrumentation transform，未运行到服务器 JVM，终止尝试后确认无残留 Java 进程。随后去掉 `--offline --info`，直接执行 `gradlew.bat runServer --no-daemon --console=plain -PsmokeTicks=80` → **BUILD SUCCESSFUL in 33s**，返回 0。`run/logs/latest.log` 实际确认 Forge 47.4.0 / Minecraft 1.20.1，`Done (2.418s)!`，80 tick 后开发处理器自动停服，三个维度保存完成，无模组异常或崩溃；仅有 Forge 自带语言模块缺少 `mods.toml`、原版资源 URL schema、首次开发缓存 `0.1.0-r07 -> 0.1.0-r08` 版本差异等已知提示，最终 jar 的 r08 元数据已单独解包确认。此冒烟只证明专用服务端能加载 r08 并运行/停服，不代表柔波已在客户端肉眼验收。
+- **验收边界**：未由本代理在真实 OpenGL 客户端中查看 r08 的波浪观感、透明图片混叠、四向放置与各种姿态下的效果，也未修改用户的测试客户端。建议替换客户端（服务端同步 r08 更完整）后先用静态旗面观察，再用 `/flag move flag_1 up 12 8` 确认既有匀速升降与布料柔波同时存在；若觉得摆幅过小、晃动过大、速度偏快或想增加形态预设，可据实机反馈继续调固定参数。原型未承诺性能基准；网格开销较 r07 单面增加较多，后续可据实机帧率采样优化。
