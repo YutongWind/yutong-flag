@@ -1,6 +1,7 @@
 package com.yutong.flag.logic;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -16,6 +17,8 @@ public final class FlagRecord {
     private final net.minecraft.core.BlockPos pole;
     private String imageId = "";
     private FlagTransform transform = FlagTransform.IDENTITY;
+    /** Direction of the crank and therefore of the flag's native XY plane. */
+    private Direction facing = Direction.NORTH;
 
     public FlagRecord(UUID id, String name, ResourceKey<Level> dimension, net.minecraft.core.BlockPos pole) {
         this.id = id;
@@ -31,9 +34,13 @@ public final class FlagRecord {
     public net.minecraft.core.BlockPos pole() { return this.pole; }
     public String imageId() { return this.imageId; }
     public FlagTransform transform() { return this.transform; }
+    public Direction facing() { return this.facing; }
 
     public void setImageId(String value) { this.imageId = value == null ? "" : value; }
     public void setTransform(FlagTransform value) { this.transform = value; }
+    public void setFacing(Direction value) {
+        this.facing = value != null && value.getAxis().isHorizontal() ? value : Direction.NORTH;
+    }
 
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
@@ -42,6 +49,7 @@ public final class FlagRecord {
         tag.putString("dimension", this.dimension.location().toString());
         tag.putLong("pole", this.pole.asLong());
         tag.putString("image", this.imageId);
+        tag.putString("facing", this.facing.getName());
         FlagTransform t = this.transform;
         tag.putFloat("offsetX", t.offsetX()); tag.putFloat("offsetY", t.offsetY()); tag.putFloat("offsetZ", t.offsetZ());
         tag.putFloat("scale", t.scale()); tag.putFloat("yaw", t.yaw()); tag.putFloat("pitch", t.pitch()); tag.putFloat("roll", t.roll());
@@ -53,6 +61,9 @@ public final class FlagRecord {
                 ResourceKey.create(Registries.DIMENSION, new ResourceLocation(tag.getString("dimension"))),
                 net.minecraft.core.BlockPos.of(tag.getLong("pole")));
         record.imageId = tag.getString("image");
+        // r06 and earlier had no orientation: those poles were always placed facing north.
+        Direction savedFacing = Direction.byName(tag.getString("facing"));
+        record.setFacing(savedFacing);
         record.transform = new FlagTransform(tag.getFloat("offsetX"), tag.getFloat("offsetY"), tag.getFloat("offsetZ"),
                 tag.contains("scale") ? tag.getFloat("scale") : 1.0F,
                 tag.getFloat("yaw"), tag.getFloat("pitch"), tag.getFloat("roll"));

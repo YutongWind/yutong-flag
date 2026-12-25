@@ -125,4 +125,50 @@ class FlagMotionTest {
         assertEquals(0.0, result.moveSpeed());
         assertEquals(0, result.remainingTicks());
     }
+
+    @Test
+    void everyServerTickAdvancesByAnEqualDistanceForFractionalDurations() {
+        double[][] cases = {
+                {5.0, 1.01, 20.0},   // rounds down: the old final-tick snap was larger
+                {5.0, 1.04, 21.0},   // rounds up: the old final-tick snap was smaller
+                {0.001, 0.1, 2.0},
+                {64.0, 0.1, 2.0},
+                {5.0, 600.0, 12000.0}
+        };
+        for (double[] sample : cases) {
+            FlagMotion.MovePlan move = plan(true, sample[0], sample[1]).orElseThrow();
+            assertEquals((int) sample[2], move.totalTicks());
+            double expectedStep = sample[0] / move.totalTicks();
+            double y = 70.0;
+            for (int tick = 0; tick < move.totalTicks(); tick++) {
+                int remaining = move.totalTicks() - tick;
+                FlagMotion.StepResult result = FlagMotion.step(y, move.targetY(), move.moveSpeed(), remaining);
+                double step = result.newY() - y;
+                assertEquals(expectedStep, step, 1.0e-11, "uniform step at tick " + tick);
+                assertEquals(remaining - 1, result.remainingTicks());
+                if (remaining == 1) {
+                    assertFalse(result.moving());
+                    assertEquals(0.0, result.moveSpeed());
+                } else {
+                    assertTrue(result.moving());
+                    assertEquals(move.moveSpeed(), result.moveSpeed());
+                }
+                y = result.newY();
+            }
+            assertEquals(move.targetY(), y);
+        }
+    }
+
+    @Test
+    void renderSamplingIsLinearInFractionalTicksAndClampedToItsSegment() {
+        assertEquals(70.0, FlagMotion.sampleY(70.0, 75.0, 200, 0.0));
+        assertEquals(71.25, FlagMotion.sampleY(70.0, 75.0, 200, 50.0), 1.0e-12);
+        assertEquals(71.5625, FlagMotion.sampleY(70.0, 75.0, 200, 62.5), 1.0e-12);
+        assertEquals(74.975, FlagMotion.sampleY(70.0, 75.0, 200, 199.0), 1.0e-12);
+        assertEquals(75.0, FlagMotion.sampleY(70.0, 75.0, 200, 200.0));
+        assertEquals(75.0, FlagMotion.sampleY(70.0, 75.0, 200, 999.0));
+        assertEquals(70.0, FlagMotion.sampleY(70.0, 75.0, 200, -1.0));
+        assertEquals(67.5, FlagMotion.sampleY(70.0, 65.0, 20, 10.0), 1.0e-12);
+        assertEquals(75.0, FlagMotion.sampleY(Double.NaN, 75.0, 200, 0.0));
+    }
 }

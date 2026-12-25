@@ -1,10 +1,36 @@
 {
   "variants": {
-    "activated=false": {
-      "model": "yutong_flag:block/flag_pole_special"
+    "activated=false,facing=north": {
+      "model": "yutong_flag:block/flag_pole_special",
+      "y": 0
     },
-    "activated=true": {
-      "model": "yutong_flag:block/flag_pole_special"
+    "activated=false,facing=east": {
+      "model": "yutong_flag:block/flag_pole_special",
+      "y": 90
+    },
+    "activated=false,facing=south": {
+      "model": "yutong_flag:block/flag_pole_special",
+      "y": 180
+    },
+    "activated=false,facing=west": {
+      "model": "yutong_flag:block/flag_pole_special",
+      "y": 270
+    },
+    "activated=true,facing=north": {
+      "model": "yutong_flag:block/flag_pole_special",
+      "y": 0
+    },
+    "activated=true,facing=east": {
+      "model": "yutong_flag:block/flag_pole_special",
+      "y": 90
+    },
+    "activated=true,facing=south": {
+      "model": "yutong_flag:block/flag_pole_special",
+      "y": 180
+    },
+    "activated=true,facing=west": {
+      "model": "yutong_flag:block/flag_pole_special",
+      "y": 270
     }
   }
 }

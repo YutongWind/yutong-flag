@@ -44,29 +44,54 @@ public final class FlagMotion {
     }
 
     /**
-     * Advances one server tick. The final tick snaps exactly to the target so
-     * floating-point drift never leaves a flag a fraction of a block away.
+     * Advances one server tick by an equal share of the remaining distance.
+     * Deriving the step from the remaining distance and ticks, rather than
+     * rounding the requested seconds to ticks and snapping a larger last step,
+     * keeps every tick at distance / totalTicks. The last tick lands exactly.
      */
     public static StepResult step(double currentY, double targetY, double moveSpeed, int remainingTicks) {
         if (remainingTicks <= 0) {
             // Defensive recovery for an inconsistent saved state: stop where it is.
             return new StepResult(currentY, false, 0.0, 0);
         }
-        int remaining = remainingTicks - 1;
+        if (remainingTicks == 1) {
+            return new StepResult(targetY, false, 0.0, 0);
+        }
         if (moveSpeed == 0.0) {
-            return remaining <= 0
-                    ? new StepResult(targetY, false, 0.0, 0)
-                    : new StepResult(currentY, true, 0.0, remaining);
+            return new StepResult(currentY, true, 0.0, remainingTicks - 1);
         }
-        double direction = Math.signum(targetY - currentY);
-        if (direction == 0.0) {
+        double remainingDistance = targetY - currentY;
+        if (remainingDistance == 0.0) {
             return new StepResult(targetY, false, 0.0, 0);
         }
-        double candidate = currentY + direction * (Math.abs(moveSpeed) / TICKS_PER_SECOND);
-        boolean reached = direction > 0.0 ? candidate >= targetY : candidate <= targetY;
-        if (remaining <= 0 || reached) {
+        double tickDistance = remainingDistance / remainingTicks;
+        double candidate = currentY + tickDistance;
+        if (!Double.isFinite(candidate)) {
             return new StepResult(targetY, false, 0.0, 0);
         }
-        return new StepResult(candidate, true, moveSpeed, remaining);
+        return new StepResult(candidate, true, moveSpeed, remainingTicks - 1);
+    }
+
+    /**
+     * Render-only linear sampling of an authoritative plan. {@code elapsedTicks}
+     * may be fractional (the render thread's sub-tick time); the result is
+     * clamped to the segment's exact start and target.
+     */
+    public static double sampleY(double startY, double targetY, int totalTicks, double elapsedTicks) {
+        if (!Double.isFinite(startY) || !Double.isFinite(targetY)) {
+            return targetY;
+        }
+        if (totalTicks <= 0 || !(elapsedTicks < totalTicks)) {
+            return targetY;
+        }
+        if (elapsedTicks <= 0.0D) {
+            return startY;
+        }
+        double t = elapsedTicks / totalTicks;
+        double value = startY + (targetY - startY) * t;
+        if (startY <= targetY) {
+            return Math.max(startY, Math.min(targetY, value));
+        }
+        return Math.max(targetY, Math.min(startY, value));
     }
 }

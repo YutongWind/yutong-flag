@@ -85,9 +85,13 @@ for gname, (model_name, low) in PARTS.items():
     (ASSETS / 'models/item' / (model_name + '.json')).write_text(json.dumps({'parent': 'yutong_flag:block/' + model_name}, indent=2) + '\n', encoding='utf-8')
     variants = {'': {'model': 'yutong_flag:block/' + model_name}}
     if model_name == 'flag_pole_special':
-        # Activation is functional only; the supplied model and texture are unchanged.
-        variants = {'activated=false': {'model': 'yutong_flag:block/' + model_name},
-                    'activated=true': {'model': 'yutong_flag:block/' + model_name}}
+        # Activation is functional only. Native model y=0 has the crank towards north;
+        # clockwise blockstate turns mirror the four placed FACING values.
+        variants = {}
+        for activated in ('false', 'true'):
+            for facing, y in (('north', 0), ('east', 90), ('south', 180), ('west', 270)):
+                variants[f'activated={activated},facing={facing}'] = {
+                    'model': 'yutong_flag:block/' + model_name, 'y': y}
     (ASSETS / 'blockstates' / (model_name + '.json')).write_text(json.dumps({'variants': variants}, indent=2) + '\n', encoding='utf-8')
     print(f'{gname} -> {model_name}: {stats}')
 

@@ -18,6 +18,8 @@ public final class ModEntities {
             ENTITY_TYPES.register("flag_entity", () -> EntityType.Builder.of(FlagEntity::new, MobCategory.MISC)
                     .sized(1.0F, 1.5F)
                     .clientTrackingRange(10)
+                    // Every server tick carries the latest authoritative position.
+                    .updateInterval(1)
                     .build(new ResourceLocation(YutongFlag.MODID, "flag_entity").toString()));
 
     private ModEntities() {

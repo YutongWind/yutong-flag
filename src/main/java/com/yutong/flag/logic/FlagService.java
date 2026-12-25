@@ -51,7 +51,12 @@ public final class FlagService {
         if (!FlagStructure.isValid(level, pos)) { debug("activation at {} rejected: incomplete structure", pos); return RequestResult.STRUCTURE_INVALID; }
         FlagSavedData data = FlagSavedData.get(level.getServer());
         FlagRecord record = data.findAt(level.dimension(), pos);
+        net.minecraft.core.Direction facing = level.getBlockState(pos).getValue(SpecialFlagBlock.FACING);
         if (record == null) { record = data.create(level.dimension(), pos); }
+        if (record.facing() != facing) {
+            record.setFacing(facing);
+            data.setDirty();
+        }
         pole.setActivated(true);
         FlagEntity entity = findBoundFlag(level, pos);
         if (entity == null) {

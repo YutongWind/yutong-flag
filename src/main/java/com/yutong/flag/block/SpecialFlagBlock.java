@@ -25,13 +25,19 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.EnumMap;
+import java.util.Map;
 
 /**
  * The only functional pole piece: activated with a nether star, carries a
@@ -40,19 +46,40 @@ import org.jetbrains.annotations.Nullable;
 public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterloggedBlock {
     public static final BooleanProperty ACTIVATED = BooleanProperty.create("activated");
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
-    private final VoxelShape shape;
+    public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
+    /** One collision/outline shape per horizontal facing, rotated from the native north model. */
+    private final Map<Direction, VoxelShape> shapes;
 
     public SpecialFlagBlock(Properties properties, VoxelShape shape) {
         super(properties);
-        this.shape = shape;
+        EnumMap<Direction, VoxelShape> oriented = new EnumMap<>(Direction.class);
+        oriented.put(Direction.NORTH, shape);
+        oriented.put(Direction.EAST, rotateClockwise(shape));
+        oriented.put(Direction.SOUTH, rotateClockwise(rotateClockwise(shape)));
+        oriented.put(Direction.WEST, rotateClockwise(rotateClockwise(rotateClockwise(shape))));
+        this.shapes = Map.copyOf(oriented);
         this.registerDefaultState(this.stateDefinition.any()
                 .setValue(ACTIVATED, Boolean.FALSE)
+                .setValue(FACING, Direction.NORTH)
                 .setValue(WATERLOGGED, Boolean.FALSE));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(ACTIVATED, WATERLOGGED);
+        builder.add(ACTIVATED, FACING, WATERLOGGED);
+    }
+
+    /** Rotate the native north-facing boxes one quarter turn clockwise as seen from above. */
+    private static VoxelShape rotateClockwise(VoxelShape source) {
+        VoxelShape rotated = Shapes.empty();
+        for (AABB box : source.toAabbs()) {
+            double x1 = 1.0D - box.maxZ;
+            double x2 = 1.0D - box.minZ;
+            double z1 = box.minX;
+            double z2 = box.maxX;
+            rotated = Shapes.or(rotated, Shapes.box(x1, box.minY, z1, x2, box.maxY, z2));
+        }
+        return rotated;
     }
 
     @Override
@@ -60,6 +87,8 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
         FluidState fluid = context.getLevel().getFluidState(context.getClickedPos());
         return this.defaultBlockState()
                 .setValue(ACTIVATED, Boolean.FALSE)
+                // The crank points towards the placer's right hand.
+                .setValue(FACING, context.getHorizontalDirection().getClockWise())
                 .setValue(WATERLOGGED, fluid.getType() == Fluids.WATER);
     }
 
@@ -89,13 +118,13 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
     @Override
     public VoxelShape getShape(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
                                CollisionContext context) {
-        return this.shape;
+        return this.shapes.get(state.getValue(FACING));
     }
 
     @Override
     public VoxelShape getCollisionShape(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
                                         CollisionContext context) {
-        return this.shape;
+        return this.shapes.get(state.getValue(FACING));
     }
 
     @Nullable
