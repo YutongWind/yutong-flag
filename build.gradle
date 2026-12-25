@@ -93,7 +93,12 @@ def replaceProperties = [
 processResources {
     // Declare expanded values as task inputs so a version-only edit cannot reuse stale mods.toml.
     inputs.properties(replaceProperties)
+    inputs.file('LICENSE')
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) { expand replaceProperties }
+    // Keep the complete usage terms inside every distributed jar, not only in the source tree.
+    from('LICENSE') {
+        into 'META-INF'
+    }
 }
 
 jar {

@@ -1,21 +1,42 @@
-MIT License
+雨桐的旗帜（Yutong's Flag）个人使用许可 1.0
 
-Copyright (c) 2026 Yutong
+版权所有 (c) 2026 YuTong_wind。保留所有权利。
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+本许可是作者授予的有限、可撤销的专有使用许可，不是开源软件许可。取得、安装、复制或以其他方式使用本模组及其代码、资源、界面和文档（以下合称“本作品”），即表示您已阅读并同意本许可。若不同意，请勿使用本作品。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+一、许可的授予
+在遵守本许可全部条款的前提下，作者仅授予您一项非独占、不可转让、不可再许可的权利：为个人学习、娱乐和测试目的，在个人的单人游戏环境中安装并使用由作者正式发布的、未经修改的本作品。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+二、仅限个人、非商业使用
+1. 本作品仅限个人使用。未经作者事先明确授权，不得将本作品用于任何商业或营利目的。
+2. 禁止出售、出租、出借、收费下载、付费墙提供、付费订阅赠送、拍卖、捆绑销售本作品，或将其作为付费商品、服务的卖点或增值内容。
+3. 不得利用本作品直接收取费用，或通过广告、赞助、打赏等与本作品相关的渠道获取商业利益。
+
+三、禁止未经授权的修改
+未经作者事先明确授权，不得修改、改写、翻译、增删功能、改编或制作本作品的衍生作品，也不得对本作品进行反编译、反汇编、逆向工程或以其他方式尝试获取源代码，但适用法律明确赋予且不可通过约定排除的权利除外。
+
+四、服务器与网络使用
+未经作者事先明确授权，不得将本作品部署于任何多人服务器、商业服务器、租用的游戏服务器或托管环境，也不得通过局域网开放、端口转发、远程服务或其他网络方式向他人提供安装有本作品的服务。个人单人游戏为本机自身运行而启动的内置服务端不在此限。
+
+五、复制与传播
+1. 除制作个人备份所必需的范围外，不得复制、发布、上传、再分发或公开传播本作品；也不得把修改版、衍生版或提取出的代码、模型、贴图、图标等资源作为自己的作品发布。
+2. 不得删除、遮挡或篡改本作品中的版权声明、作者署名、许可文件或其他权利声明。
+3. 本条不限制适用法律明确赋予且不可通过约定排除的权利，也不限制您向作者反馈问题或提出授权申请。
+
+六、禁止违法使用
+不得利用本作品从事任何违反适用法律法规、侵犯他人合法权益、扰乱网络秩序或违反 Minecraft／Forge 等相关规则与最终用户许可协议的行为。您应对自己的使用行为独立承担责任。
+
+七、第三方内容
+本作品不包含 Minecraft、Mojang、Forge 或其他第三方的源代码或资源。这些第三方内容受其各自的权利声明、规则和许可约束；本许可不授予您任何第三方内容超出其原许可范围的权利，也不改变其原有许可。
+
+八、授权终止
+如您违反本许可的任何条款，您获得的授权立即自动终止。授权终止后，您应停止使用本作品并删除所持有的副本；但是，本许可中关于禁止商业使用、禁止未经授权修改和服务器使用、权利归属、免责声明及责任限制等条款仍继续有效。
+
+九、免责声明与责任限制
+本作品按“现状”提供，作者不承诺其完整性、准确性、无错误、不中断或适用于特定目的。在适用法律允许的最大范围内，作者不对因使用或无法使用本作品而产生的直接、间接、偶然或后果性损失、数据丢失、设备损坏或第三方索赔承担责任。法律不允许排除或限制的责任，仍按法律要求承担。
+
+十、其他
+1. 本许可未明确授予的权利均由作者保留。对超出本许可范围的使用（包括商业使用、修改、制作衍生作品、在服务器部署或其他授权），须事先取得作者明确、可核验的书面授权；仅收到本作品不构成该等授权。
+2. 本许可构成您与作者之间关于本作品的完整许可约定。如任何条款被认定无效或不可执行，不影响其余条款的效力。
+3. 本许可适用中华人民共和国法律（不含冲突法规则）。因本许可产生的争议应依法协商解决；协商不成的，提交作者住所地有管辖权的人民法院处理。
+4. 本许可以中文版本为准。作者未正式发布的本地化译文仅为方便理解。

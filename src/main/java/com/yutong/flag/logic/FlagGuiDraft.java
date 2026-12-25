@@ -12,13 +12,13 @@ import java.util.List;
 public final class FlagGuiDraft {
     public static final String DEFAULT_DISTANCE = "5";
     public static final String DEFAULT_DURATION = "10";
-    public static final int TRANSFORM_FIELD_COUNT = 8;
-    public static final int WAVE_FIELD = 7;
+    public static final int TRANSFORM_FIELD_COUNT = 7;
 
     private String distance = DEFAULT_DISTANCE;
     private String duration = DEFAULT_DURATION;
     private boolean moveUp = true;
     private final String[] transformFields = new String[TRANSFORM_FIELD_COUNT];
+    private int waveDetentIndex;
     private boolean mirrorHorizontal;
     private boolean mirrorVertical;
     private String galleryId = "";
@@ -33,7 +33,7 @@ public final class FlagGuiDraft {
         this.transformFields[4] = Float.toString(source.yaw());
         this.transformFields[5] = Float.toString(source.pitch());
         this.transformFields[6] = Float.toString(source.roll());
-        this.transformFields[WAVE_FIELD] = Float.toString(source.waveAmplitude());
+        this.waveDetentIndex = FlagWaveDetents.nearestIndex(source.waveAmplitude());
         this.mirrorHorizontal = source.symmetry().mirrorsU();
         this.mirrorVertical = source.symmetry().mirrorsV();
     }
@@ -49,8 +49,10 @@ public final class FlagGuiDraft {
     public void setTransformField(int index, String value) {
         this.transformFields[index] = value == null ? "" : value;
     }
-    public String waveAmplitudeText() { return this.transformFields[WAVE_FIELD]; }
-    public void setWaveAmplitudeText(String value) { this.setTransformField(WAVE_FIELD, value); }
+    /** The slider position is a whole notch, never a free-form interpolation. */
+    public int waveDetentIndex() { return this.waveDetentIndex; }
+    public void setWaveDetentIndex(int index) { this.waveDetentIndex = FlagWaveDetents.clampIndex(index); }
+    public float waveAmplitude() { return FlagWaveDetents.valueAt(this.waveDetentIndex); }
 
     public boolean mirrorsHorizontal() { return this.mirrorHorizontal; }
     public boolean mirrorsVertical() { return this.mirrorVertical; }
@@ -96,21 +98,14 @@ public final class FlagGuiDraft {
                 if (!Float.isFinite(values[i])) { return null; }
             }
             return new FlagTransform(values[0], values[1], values[2], values[3], values[4], values[5], values[6],
-                    values[WAVE_FIELD], FlagSymmetry.of(this.mirrorHorizontal, this.mirrorVertical));
+                    this.waveAmplitude(), FlagSymmetry.of(this.mirrorHorizontal, this.mirrorVertical));
         } catch (NumberFormatException exception) {
             return null;
         }
     }
 
-    /** Parse only the flutter field for the dedicated amplitude action. */
+    /** Only the selected notch is submitted by the dedicated amplitude action. */
     public Float parseWaveAmplitude() {
-        try {
-            String raw = this.transformFields[WAVE_FIELD];
-            if (raw == null) { return null; }
-            float value = Float.parseFloat(raw.trim());
-            return Float.isFinite(value) ? value : null;
-        } catch (NumberFormatException exception) {
-            return null;
-        }
+        return this.waveAmplitude();
     }
 }

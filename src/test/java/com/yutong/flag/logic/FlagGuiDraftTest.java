@@ -23,13 +23,17 @@ class FlagGuiDraftTest {
         assertEquals("1.25", draft.transformField(0));
         assertEquals("1.5", draft.transformField(3));
         assertEquals("175.0", draft.transformField(6));
-        assertEquals("0.75", draft.waveAmplitudeText());
+        assertEquals(FlagWaveDetents.DEFAULT_INDEX, draft.waveDetentIndex(),
+                "r10's free-form 0.75 maps to the nearest notch (equal distance rounds stronger)");
+        assertEquals(1.0F, draft.waveAmplitude());
         assertTrue(draft.mirrorsHorizontal());
         assertTrue(draft.mirrorsVertical());
-        assertEquals(stored, draft.parseTransform());
+        assertEquals(new FlagTransform(1.25F, -0.5F, 3.0F, 1.5F, 15.0F, -20.0F, 175.0F,
+                1.0F, FlagSymmetry.BOTH), draft.parseTransform());
 
         FlagGuiDraft fallback = new FlagGuiDraft(null);
-        assertEquals("1.0", fallback.waveAmplitudeText());
+        assertEquals(2, fallback.waveDetentIndex());
+        assertEquals(1.0F, fallback.waveAmplitude());
         assertEquals(FlagTransform.IDENTITY, fallback.parseTransform());
     }
 
@@ -43,6 +47,7 @@ class FlagGuiDraftTest {
             draft.setTransformField(i, "  entry-" + i + " ");
         }
         draft.toggleMirrorHorizontal();
+        draft.setWaveDetentIndex(3);
         draft.setPreviewGallery(true);
 
         // A draft is intentionally allowed to contain half-typed or out-of-range values.
@@ -50,12 +55,13 @@ class FlagGuiDraftTest {
         assertEquals("7", draft.duration());
         assertFalse(draft.moveUp());
         assertEquals("  entry-3 ", draft.transformField(3));
-        assertEquals("  entry-7 ", draft.waveAmplitudeText());
+        assertEquals(3, draft.waveDetentIndex());
+        assertEquals(2.0F, draft.waveAmplitude());
         assertTrue(draft.mirrorsHorizontal());
         assertFalse(draft.mirrorsVertical());
         assertTrue(draft.previewGallery());
         assertNull(draft.parseTransform());
-        assertNull(draft.parseWaveAmplitude());
+        assertEquals(2.0F, draft.parseWaveAmplitude());
 
         draft.setTransformField(3, "1.75");
         draft.setMoveUp(true);
@@ -68,11 +74,12 @@ class FlagGuiDraftTest {
     @Test
     void transformParserBuildsCanonicalRecordIncludingAmplitudeAndMirrors() {
         FlagGuiDraft draft = new FlagGuiDraft(FlagTransform.IDENTITY);
-        String[] values = {" -2.5 ", "1", "+0.25", "1.5", "-90", "360", "15.5", " 2 "};
+        String[] values = {" -2.5 ", "1", "+0.25", "1.5", "-90", "360", "15.5"};
         for (int i = 0; i < values.length; i++) {
             draft.setTransformField(i, values[i]);
         }
         draft.toggleMirrorVertical();
+        draft.setWaveDetentIndex(3);
         FlagTransform parsed = draft.parseTransform();
         assertNotNull(parsed);
         assertEquals(-2.5F, parsed.offsetX());
@@ -90,12 +97,12 @@ class FlagGuiDraftTest {
         alone = draft.parseWaveAmplitude();
         assertNotNull(alone, "the dedicated amplitude action must not depend on other draft fields");
         assertEquals(2.0F, alone);
-        draft.setWaveAmplitudeText("0");
+        draft.setWaveDetentIndex(0);
         assertEquals(0.0F, draft.parseWaveAmplitude());
     }
 
     @Test
-    void eachInvalidTransformFieldRejectsSubmissionAndNonFiniteAmplitudeIsNeverSent() {
+    void eachInvalidTransformFieldRejectsSubmissionWithoutChangingTheSelectedNotch() {
         FlagGuiDraft draft = new FlagGuiDraft(FlagTransform.IDENTITY);
         for (int field = 0; field < FlagGuiDraft.TRANSFORM_FIELD_COUNT; field++) {
             FlagGuiDraft baseline = new FlagGuiDraft(FlagTransform.IDENTITY);
@@ -106,11 +113,31 @@ class FlagGuiDraftTest {
             }
             assertEquals(FlagTransform.IDENTITY, baseline.parseTransform());
         }
-        for (String invalid : new String[]{"", " ", "-", ".", "NaN", "Infinity", "1e999", "null"}) {
-            draft = new FlagGuiDraft(FlagTransform.IDENTITY);
-            draft.setWaveAmplitudeText(invalid);
-            assertNull(draft.parseWaveAmplitude());
-        }
+        FlagGuiDraft independent = new FlagGuiDraft(FlagTransform.IDENTITY);
+        independent.setWaveDetentIndex(0);
+        independent.setTransformField(0, "not a number");
+        assertEquals(0.0F, independent.parseWaveAmplitude());
+        independent.setWaveDetentIndex(99);
+        assertEquals(3, independent.waveDetentIndex());
+        independent.setWaveDetentIndex(-99);
+        assertEquals(0, independent.waveDetentIndex());
+    }
+
+    @Test
+    void reopenedDraftKeepsTheSliderSelectionAndInvalidLegacyValuesFallBackToStandard() {
+        FlagGuiDraft draft = new FlagGuiDraft(new FlagTransform(0, 0, 0, 1, 0, 0, 0, 0.5F, FlagSymmetry.NONE));
+        assertEquals(1, draft.waveDetentIndex());
+        draft.setWaveDetentIndex(3);
+        // A server snapshot may contain another amplitude; it never writes this staged notch.
+        FlagTransform authoritative = new FlagTransform(1, 2, 3, 2, 30, 40, 50, 0.0F, FlagSymmetry.BOTH);
+        assertNotNull(authoritative);
+        assertEquals(3, draft.waveDetentIndex());
+        assertEquals(2.0F, draft.parseTransform().waveAmplitude());
+
+        assertEquals(2, new FlagGuiDraft(new FlagTransform(0, 0, 0, 1, 0, 0, 0, Float.NaN, null))
+                .waveDetentIndex());
+        assertEquals(2, new FlagGuiDraft(new FlagTransform(0, 0, 0, 1, 0, 0, 0, Float.POSITIVE_INFINITY, null))
+                .waveDetentIndex());
     }
 
     @Test

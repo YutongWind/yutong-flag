@@ -71,7 +71,7 @@ public class FlagControlScreen extends Screen {
     private EditBox yawBox;
     private EditBox pitchBox;
     private EditBox rollBox;
-    private EditBox amplitudeBox;
+    private FlagAmplitudeSlider amplitudeSlider;
     private final List<EditBox> transformBoxes = new ArrayList<>();
     private Button upButton;
     private Button downButton;
@@ -195,13 +195,20 @@ public class FlagControlScreen extends Screen {
         this.pitchBox = transformBox(rx + 164, y + 226, 70, 5);
         this.rollBox = transformBox(rx + 246, y + 226, 70, 6);
 
-        // Flutter strength is a staged numeric input too. The dedicated action only
-        // changes the wave strength; "Apply transform" also submits this field.
-        this.amplitudeBox = numberBox(x + 14, y + 192, 76, "gui.yutong_flag.wave_amplitude",
-                this.draft.waveAmplitudeText());
-        this.amplitudeBox.setResponder(this.draft::setWaveAmplitudeText);
+        // Four fixed notches, restored from the staged draft. The button below only
+        // applies the selected amount; "Apply transform" also carries it in the pose.
+        this.amplitudeSlider = new FlagAmplitudeSlider(x + 14, y + 190, 224, 18,
+                this.draft.waveDetentIndex(), index -> {
+                    this.draft.setWaveDetentIndex(index);
+                    this.updateControls();
+                });
+        this.addRenderableWidget(this.amplitudeSlider);
         this.applyWaveButton = addButton(x + 98, y + 190, 140, 18, "gui.yutong_flag.apply_wave",
                 b -> applyWaveAmplitude());
+        // The slider fills the former numeric-box row; the dedicated action sits underneath.
+        this.applyWaveButton.setX(x + 14);
+        this.applyWaveButton.setY(y + 234);
+        this.applyWaveButton.setWidth(224);
 
         // Staged mirror toggles live in the open space right of the preview.
         // They are submitted with the transform, never applied optimistically.
@@ -262,7 +269,7 @@ public class FlagControlScreen extends Screen {
         boolean writable = this.writable();
         this.distanceBox.setEditable(writable);
         this.durationBox.setEditable(writable);
-        this.amplitudeBox.setEditable(writable);
+        this.amplitudeSlider.active = writable;
         for (EditBox box : this.transformBoxes) {
             box.setEditable(writable);
         }
@@ -529,7 +536,10 @@ public class FlagControlScreen extends Screen {
         label(graphics, lx, y + 94, "gui.yutong_flag.distance");
         label(graphics, x + 110, y + 94, "gui.yutong_flag.duration");
         label(graphics, lx, y + 178, "gui.yutong_flag.wave_amplitude");
-        graphics.drawString(this.font, tr("gui.yutong_flag.wave_hint"), lx, y + 216, MUTED, false);
+        Component selectedAmount = this.amplitudeSlider.getMessage();
+        graphics.drawString(this.font, selectedAmount, lx + 224 - this.font.width(selectedAmount),
+                y + 178, this.writable() ? VALUE : MUTED, false);
+        graphics.drawString(this.font, tr("gui.yutong_flag.wave_hint"), lx, y + 262, MUTED, false);
 
         int rx = x + 252;
         label(graphics, rx, y + 176, "gui.yutong_flag.offset");

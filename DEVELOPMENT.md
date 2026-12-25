@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前发行版本：**0.1.0-r10**（r09 功能集 + 独立创造页签 + 可调并持久化的飘扬幅度 + GUI 草稿/图库身份校准 + 命名与失效对账）。运行说明与用户操作见 [README.md](README.md)，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r10 的变更与验证记录见本文件末尾。r10 网络协议为 **5**，两端必须同时升级；旧存档的朝向、展示与对称字段兼容读取，新增飘扬幅度默认 `1`。
+当前发行版本：**0.1.0-r11**（r10 功能集 + GUI 四档吸附飘动滑块 + 正式中英文名称、作者/发布元数据 + 自拟个人使用许可）。运行说明与用户操作见 [README.md](README.md)，可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r11 的变更与验证记录见本文件末尾。r11 沿用网络协议 **5**、存档格式和注册 ID；旧存档的朝向、展示、对称与飘扬幅度均兼容读取。
 
 ## r04 需求对照
 
@@ -25,7 +25,7 @@
 - `resources/assets/yutong_flag/models/block/*.json`：直接处理过的四份 Blockbench 导出。保留 faces 的 UV/旋转/原点，父模型为 `minecraft:block/block`，粒子贴图引用各部件图集。`textures/block/` 图集和 `textures/entity/flag_entity.png` 为静态资源。
 - `entity/FlagEntity`：旗面、运动、同步外观；`getBoundingBoxForCulling` 使用覆盖最坏比例与当前 scale/offset 的保守世界 AABB，`shouldRenderAtSqrDistance` 始终为真，避免大图/偏移被视锥或距离错误剔除。服务端不依赖客户端图片像素尺寸。
 - `client/FlagEntityRenderer`：r09 把以桅杆顶部挂点为原点的局部坐标系先按核心朝向、再按用户 Y/X/Z 旋转和对称变换外层 pose；偏移按世界轴应用，缩放、旋转绕杆轴挂点。纹理从客户端缓存取得，透明由 PNG alpha 正常混合。32×24 网格由客户端 `tickCount + partialTicks` 驱动 `logic/FlagSoftWave`：杆侧 AB 整条固定、波由 AB 流向 CD，布料起伏随姿态整体转动；镜像只交换 UV，不翻转绕序。r10 每帧从实体同步外观读取 `waveAmplitude` 作为位移强度；`0` 退化为静止平布，默认 `1` 与 r09 数学一致。幅度是无需逐帧发包的持久化外观，不改实体权威位置或服务端运动；对称同样作为持久化外观字段同步并随样式包提交。
-- `registry/ModCreativeTabs`、`ClientSessionEvents`、`logic/FlagGuiDraft`、`logic/FlagNameTable`：r10 新增独立创造页签（`DeferredRegister` 注册，不增物品）、退出会话草稿清理、无 Minecraft 依赖的 GUI 暂存状态/按 ID 轮换算法、独立可单测的名称占用表。`client/FlagControlScreen` 从草稿恢复原始文本，不把每次服务端回显写回输入；图库按钮显示选中 ID 在权威列表里的当前位置。
+- `registry/ModCreativeTabs`、`ClientSessionEvents`、`logic/FlagGuiDraft`、`logic/FlagNameTable`：r10 新增独立创造页签（`DeferredRegister` 注册，不增物品）、退出会话草稿清理、无 Minecraft 依赖的 GUI 暂存状态/按 ID 轮换算法、独立可单测的名称占用表。`client/FlagControlScreen` 从草稿恢复原始输入及当前飘动档位，不把每次服务端回显写回输入；图库按钮显示选中 ID 在权威列表里的当前位置。r11 新增 `client/FlagAmplitudeSlider` 与 `logic/FlagWaveDetents`：前者是原生无纹理滑块控件的薄封装，只负责显示/拖动/滚轮/键盘增量并调用草稿；后者固定四档、指针吸附、旧值显示映射与文案键，均不启动游戏即可测试。滑块只改草稿，应用经既有样式包与服务端校验，不新增网络包。
 - `client/ClientImageCache`：本地候选用 `DynamicTexture` 预览；服务器规范图片按 ID 下载、注册/替换动态纹理、引用计数与释放；未加载时用动态占位/小图。网络收包切回渲染线程。
 - `network/ModNetwork`、`ImageTransferManager`：定义独立协议版本；服务端处理 OpenGui、FlagAction、Style、Gallery、ImageRequest、UploadChunk；同步 `FlagSnapshot`/`Result`。图片上传只在完整接收并验证后写入，按每玩家速率/字节和全局内存预算限额。
 - `logic/FlagSavedData`、`FlagRecord`、`FlagService`：存档记录由 `FlagNameTable` 管理 UUID↔名称索引与自动编号，记录保存维度、特殊杆、激活实体关系、运动与图片/transform（含对称、飘扬幅度）；`removeAll` 处理同一拆除范围内所有绑定。服务端入口检查声明绑定；启动扫描、按名解析、快照/操作时对账**已加载**的塔体并释放失效记录。客户端从不直接改实体字段。
@@ -41,7 +41,8 @@
 - r07：特殊杆拥有四向 `facing`，按玩家放置时的面向取反方向（摇把始终位于放置者右手边）；模型/碰撞及绑定旗面共用该水平基准。朝向写入旗杆记录与旗面 NBT，旧记录缺失时默认 `north`。旗面的世界轴偏移仍按世界轴，图片原始 XY、缩放与用户的 yaw/pitch/roll 相对旗杆基准朝向。
 - r08：所有绘制的旗面在固定变换上叠加柔波，固定 3.8 秒周期、深度主摆约 0.12 局部单位并沿自由边渐强；附加底缘左右约 0.04、提落约 0.055 的轻摆以让正面也能看出布料起伏。波浪顶边保持平直固定，颜色亮度范围约 0.72～1.0。没有新增配置项、网络包或服务端逻辑。
 - r09：局部桅杆系原点在杆顶挂点，`+X` 飞向放置者右手侧、`+Y` 沿杆向上、`+Z` 朝放置时面对核心的玩家；`facing` 存该右手方向。AB 为局部 `x=0,z=0` 的整条竖边，所有高度保持零位移与零斜率；自由布面在主波上叠加小幅度局部 Y/Z 摆动，窄旗按宽度缩小左右摆幅防止布面折返。旋转顺序仍为核心朝向 → 用户 yaw（局部/桅杆 Y 轴）→ pitch → roll → 等比缩放，位移在外层世界轴。对称枚举 `NONE/HORIZONTAL/VERTICAL/BOTH` 仅交换 UV，NaN 默认无效输入回 NONE；`FlagTransform`、记录 NBT、实体同步数据、快照、样式包和快照回传都携带该字段。协议升至 4，存档字段缺失取 NONE。
-- r10：外观增加 `waveAmplitude`（有限、默认 `1.0`、安全上限 `4.0`；实际允许区间由服务端 `minWaveAmplitude`..`maxWaveAmplitude` 校验）。它线性缩放局部摆幅，不改变相位速度或网格。协议升至 5：样式包与快照携带幅度；状态同步追加 `uploadId`，客户端只有匹配自己待上传事务的回执才结束进度。`FlagGuiDraft` 按维度+特殊杆坐标存储与会话同生命周期，不参与服务端存档；`FlagNameTable` 是唯一名称/自动编号所有权来源。未提交的振幅草稿可独立于原 r09 数值草稿保存；重新打开/同步只重绘，不清除草稿。
+- r10：外观增加 `waveAmplitude`（有限、默认 `1.0`、安全上限 `4.0`；实际允许区间由服务端 `minWaveAmplitude`..`maxWaveAmplitude` 校验）。它线性缩放局部摆幅，不改变相位速度或网格。协议升至 5：样式包与快照携带幅度；状态同步追加 `uploadId`，客户端只有匹配自己待上传事务的回执才结束进度。`FlagGuiDraft` 按维度+特殊杆坐标存储与会话同生命周期，不参与服务端存档；`FlagNameTable` 是唯一名称/自动编号所有权来源。重新打开/同步只重绘，不清除草稿。
+- r11：草稿的幅度从自由文本改为固定档位索引（`0..3`），四档数值为 `0.0 / 0.5 / 1.0 / 2.0`，对应 `still / breeze / standard / strong`；将指针由左至右统一映射到 `0..3`，边界夹取、相邻档中点归较强档（如 `0.25→微风`、`0.75→标准`、`1.5→强风`），使四档可预测。旧版保存或命令输入的任意合法幅度只按最近档位显示，不自动提交改写；拖动、点击、滚轮或键盘调档后草稿才变化，点击“只应用飘扬幅度”才向服务端提交 `2.0` 等档位值。网络协议仍 `5`，不动 `FlagRecord` 的浮点幅度字段。新发行名称用于 `itemGroup.yutong_flag`、GUI 标题、`META-INF/mods.toml` 与发布文档；机器标识继续为 `yutong_flag`，资源目录和现有命令不变。
 
 ## 配置、资源与安全边界
 
@@ -76,6 +77,8 @@
 | r09 `runServer` | `mc_gradle runServer --no-daemon --console=plain -PsmokeTicks=80` BUILD SUCCESSFUL in 30s；Done (2.418s)，80 tick 后停服并保存三个维度，无模组异常，详见末尾 r09 记录 |
 | r10 `logicTest` / `build` | 首次 47/48 通过，唯一失败是测试对已移除旗再重命名的返回期望写成 `null`，实际为 `UNKNOWN_FLAG`；修正期望并整理循环/size 断言后重跑；最终 **48 tests found / 48 successful / 0 failed**；工具再次停在依赖 instrumentation 后改直接 wrapper 后台运行，退出码 0，BUILD SUCCESSFUL in 12s，详见末尾 r10 记录 |
 | r10 `runServer` | 工具等待超时未启动到服务器；直接 wrapper 运行 32s 返回 0，Done (2.942s)，80 tick 后停服并保存三个维度，无模组异常，详见末尾 r10 记录 |
+| r11 `logicTest` / `build` | 首次直接 wrapper 测试 52/53，失败为中点档位期望写反；修正测试期望后最终 **53 tests found / 53 successful / 0 failed / 0 skipped**，离线单 worker 构建退出码 0，BUILD SUCCESSFUL in 19s；成品 169,116 字节 / 121 条目，详见末尾 r11 记录 |
+| r11 `runServer` | 工具等待及普通连接预检未进入服务器；直接 wrapper 设短连接超时后运行退出码 0，BUILD SUCCESSFUL in 29s，Done (2.412s)，80 tick 后停服并保存三个维度，无模组异常，详见末尾 r11 记录 |
 
 以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
@@ -89,9 +92,11 @@
 - 旋转顺序/绕中心合成与包围盒保护为代码审查及矩阵数学检查；模型在世界中挂旗位置的具体美观程度需游戏内确认。
 - 非等比三轴缩放没有实现，这是遵循“保持比例、缩放只改变大小”的取舍；若未来要求不同比例拉伸，需要先重新确认与不拉伸规则的关系。
 - r10 的独立创造页签图标与排列、重排后 GUI（尤其预览右侧镜像按钮和左下幅度框）、重新打开后的草稿恢复、图库轮换真实点击、可调幅度实际观感与不同 GUI Scale 未由本代理实机验收；仍须真实客户端操作观察。逻辑测试不等同网络两端集成测试。
+- r11 的滑块实际鼠标拖动/松手吸附/滚动与键盘操作、四档标签与当前档位读数在真实分辨率及 GUI Scale 下是否重叠、中文/英文创造页签和内容摘要里作者/许可的可见呈现、个人使用许可的展示与发布页呈现未由本代理实机验收。滑块类与档位纯逻辑已编译并有 53 项自动测试覆盖，但不能据此声称用户已在实际游戏里拖动验收。
 
 ## 版本与发布记录
 
+- **0.1.0-r11**：GUI 飘扬幅度输入改为四档固定吸附滑块（静止/微风/标准/强风），旧幅度只按最近档显示且不自动改写；正式中英文名称、作者邮箱与发布介绍；以自拟个人使用许可声明个人非商业使用、禁止未经授权的修改及服务器使用，并将许可原文打包进成品。沿用协议 5 与存档格式。详见末尾 r11 记录。
 - **0.1.0-r10**：最后收尾。新增使用所提供图标的独立创造页签；GUI 数值/方向/镜像/幅度草稿在重开与同步间保留，图库选择由易错下标改为规范 ID 身份，上传回执绑定传输 ID；幅值独立可调并同步持久化，增加 `/flag wave`；抽出名称表并加强损坏/重复记录恢复、拆除清理、已加载失效对账与真实 `/kill` 保留语义。协议升至 5，旧存档默认幅度 1。详见末尾 r10 记录。
 - **0.1.0-r09**：用户实机确认 r08 柔波后要求微调：AB 杆侧整条固定、风由桅杆侧 AB→CD；波形定义在桅杆局部系内，随核心朝向和绕杆 Y 旋转整体转动；旋转/缩放枢轴改到杆顶挂点；新增 GUI 左右/上下镜像、`/flag symmetry` 命令与持久化/同步；修正实体正面随放置方向朝向玩家。协议升至 4，旧存档兼容。详见末尾 r09 记录。
 - **0.1.0-r08**：客户端柔波原型，32×24 细分网格、固定相位/幅值/约 3.8 秒周期；所有显示旗面自动生效，独立于权威升降与用户变换。仅客户端视觉，不改协议（仍为 3）、存档或配置；需 r08 客户端才可见。详见末尾 r08 记录。
@@ -243,3 +248,24 @@
 - **产物**：`build/libs/yutong-flag-0.1.0-r10.jar`，**161,443 字节**，**118** 个条目，SHA-256 `5D4DAD83C8D5013A08E0EE636ABE3F463DA905EB1939D628DE1CAAB4FC87C211`。解包 `META-INF/mods.toml` 确认 `modId="yutong_flag"`、`version="0.1.0-r10"`、Forge `[47,)`；MANIFEST `Implementation-Version: 0.1.0-r10`。实际核对独立页签/草稿/名称表/柔波类与中英新键存在；`flag_base.json` 的 `custom_model_data=1` 覆写和 `tab_icon` 模型资源为正式资源；jar 内 `textures/item/tab_icon.png` 为 1,031 字节且 SHA-256 `6E3D0B340D84C556D72600F7FF4974807063BD41C4D92FD76754B8492D70C549`，与所给原图一致。`build/libs` r01～r10 十枚 jar 全保留，未执行 `clean`。
 - **专用服务端冒烟**：`mc_gradle runServer --no-daemon --console=plain -PsmokeTicks=80` 工具等待再次未启动到新服务器 JVM；直接 wrapper 同等参数退出码 0，**BUILD SUCCESSFUL in 32s**。实际 `run/logs/latest.log`：Forge 47.4.0 / Minecraft 1.20.1，`Done (2.942s)!`，80 tick 后冒烟处理器停服，overworld/nether/end 三份保存完成，无模组异常或崩溃。只有 Forge 常规开发资源提示、开发缓存旧版本提示 `0.1.0-r09 -> 0.1.0-r10` 及自动补全两个幅度键；`run/config/yutong_flag/config.toml` 实查 `minWaveAmplitude=0.0`、`maxWaveAmplitude=2.0`。最终 jar 的 r10 元数据独立核对，不把开发缓存版本提示当作成品错误。
 - **验收边界**：本环境没有操作真实 OpenGL 客户端/真实鼠标键盘。因此创造页签新图标与四物品排列、GUI 重排后的视觉与不同 GUI Scale、真实重开时草稿保留、图库点击顺序、独立幅度提交及 0/1/2 的实际观感仍待用户实机反馈；r10 的自动测试验证了对应数据结构、所有权规则和数学，不代替客户端人工验收。服务端冒烟只证明专用服务端加载/运行/保存正常。若实机发现具体布局或行为偏差，应提供复现场景/截图或日志继续小版本调修。
+
+## r11 四档飘动滑块、正式命名元数据与个人使用许可
+
+r10 运行后，用户确认命名与所有权检查的方向，并给出新的界面截图：GUI 左下已有“飘扬幅度”输入框与“只应用飘扬幅度”按钮，希望改成固定四档的滑动档位。同时要求把中文名定为“雨桐的旗帜”、英文名定为“Yutong's Flag”、命名空间保留 `yutong_flag`，补全作者、简介与发布材料，并声明个人非商业使用、未经授权不得修改或在服务器使用。r11 不更改波浪算法、档位对应倍率、旗面运动或命名生命周期规则。
+
+### 实现摘要
+
+- **固定四档**：纯 Java `logic/FlagWaveDetents` 是唯一档位定义及指针映射源。`VALUES = {0.0F, 0.5F, 1.0F, 2.0F}`，顺序为静止、微风、标准、强风；`indexOf` 按最近值四舍五入并优先较高档，用于显示旧值；`nearestIndex` 将 `0.0..1.0` 的归一化滑块位置等距离散到四档，两端钳制；`levelKey` 返回 `gui.yutong_flag.wave_level.still/breeze/standard/strong`。静止仍是真正零位移平布，标准保持 r09/r10 默认手感和已有默认存档，强风是标准位移的两倍，周期不随档位改变。
+- **滑条与草稿**：新增 `client/FlagAmplitudeSlider` 继承原版 `AbstractSliderButton`，不增加外部库或自定义字体。它贴合左下原输入框位置，只保留世界操作启用时才可操作。拖动实时更新草稿的 `waveDetentIndex` 与读数，松手仍交由原版滑条收尾；滚轮每格与左右方向键按原生滑条步进改档；滑块自身不发送网络包、不直接改服务端记录。`FlagGuiDraft` 从原文 `transformFields[7]` 改用整型档位，缺省标准档；按维度+杆坐标保留到退出会话，重建界面/刷新/无关同步仍不覆盖草稿。r11 草稿不记录用户未提交的新图片，本地候选及其预览维持原清理边界。
+- **应用与服务端校验**：读取草稿时生成 `waveAmplitude = FlagWaveDetents.VALUES[index]`，既有的整体应用、应用图库和清图路径携带档位。“只应用飘扬幅度”仍从最新权威快照取图片、其他变换与镜像，只替换幅度；提交后由 r10 已有的服务端有限性/配置范围/权限/目标有效性检查决定是否写入，客户端预览/权威显示不乐观修改。OP `/flag wave` 的任意有限数值入口在 r11 未删除：它是管理细调，GUI 只展示最近固定档，打开不会静默改写；只有实际应用档位才写成四档值之一。默认配置 `0..2` 覆盖全部四档。
+- **名称、作者与资源标识**：中文独立页签和 GUI 标题使用“雨桐的旗帜／雨桐的旗帜 · 控制台”，英文使用 `Yutong's Flag` 及 `Yutong's Flag · Control Console`；创造页签继续是 `itemGroup.yutong_flag`，内部 `mod_id/modid/namespace` 仍全部是 `yutong_flag`，不改变世界、配置、网络频道或存档兼容性。Forge `mods.toml` 的 `displayName` 为 `Yutong's Flag`，作者署名 `YuTong_wind`，邮箱按用户提供原样写为 `lmk554487857@outlook`（地址在用户消息里没有顶级域，发布前建议确认是否应为更完整地址）；中文名称由语言资源加载。`build.gradle` 版本仍读 `gradle.properties` 的 `mod_version=0.1.0-r11`。
+- **发布介绍与许可**：新增 `DISTRIBUTION.md`，给出一份可直接粘贴到发布页的中英双语介绍，保留用户简介“一个新颖的旗帜功能扩展模组，快丢掉原版的旗帜吧~”，详细描述围绕模型部件/朝向/塔形/主功能、透明 PNG 与图库、升降/柔波/对称/飘动档位与独立创造页签写成，明确以实际 jar 为准，不把仍待实机验收的内容写成已完成基准。GitHub 地址按用户“先空着”留待填写，不虚构仓库。
+- **个人使用许可**：新增根 `LICENSE`（Yutong's Flag 个人使用许可 v1.0，中文正文，约 4.5 KiB），署名 Copyright (c) 2026 YuTong_wind。文本明确是**仅限个人、非商业使用**，并限制未经授权的修改与服务器使用；保留许可与署名要求，声明不构成任何形式的担保，并要求遵守适用法律。这是依用户意图起草的专有/源代码可见个人使用许可，**不是 MIT/Apache 之类的开源许可**，不授予商业使用、修改、代传代发或公开再分发权；权利限制以许可正文为准，发布者仍需自行确认目标平台条款及必要的法律审查。构建脚本在 `processResources` 中读取根许可原文并嵌入成品 `META-INF/LICENSE`，不是额外依赖；没有对既有 jar 追溯修改其旧许可文本，当前版本开始用该许可。
+
+### r11 最终实际验证结果（2026-12-26）
+
+- **测试实况**：先经 `mc_gradle logicTest --offline --info` 遇到依赖 instrumentation/网络等待，未得到新结果；改用 wrapper `logicTest --offline --no-daemon --console=plain --info` 实际运行，首轮 53 项中 1 项失败：新增 `FlagWaveDetentsTest` 对 `0.5` 归到微风还是标准的期望写反（另一处由代码观察到的半档比较也一并按等距与较强档规则修正）。调整测试期望后重跑，四档唯一/递增、两端与中点吸附、越界夹取、旧幅度最近档位和不自动提交、非有限值回退、草稿重开/同步保持均通过。这里不把首轮写成 53/53。
+- **最终构建**：`.\gradlew.bat build --offline --no-daemon --no-watch-fs --console=plain --max-workers=1` 完成并退出 0，**BUILD SUCCESSFUL in 19s**；`53 tests found / 53 successful / 0 failed / 0 skipped / 0 aborted`。`gradle.properties` 的 JVM 参数调整为 `-Xmx2G -Dfile.encoding=UTF-8` 后稳定使用；此前普通连接的 ForgeGradle `EnvironmentChecks.testServerConnection` HTTPS 握手等待属于构建网络环境，不是模组编译/运行错误。
+- **产物**：`build/libs/yutong-flag-0.1.0-r11.jar`，**169,116 字节、121 条目**，SHA-256 `E193C0A5C3CB7131DCF475CE6716372FFBC17C5D92D240A0E7AAEA2EF0CBE7F9`。解包确认 `modId="yutong_flag"`、`modLoader="javafml"`、`version="0.1.0-r11"`、`displayName="Yutong's Flag"`、`authors="YuTong_wind"`、`license` 指向该个人使用许可、`forge [47,)`、`minecraft [1.20.1,1.21)`；MANIFEST `Implementation-Version: 0.1.0-r11`。`META-INF/LICENSE` 与根许可字节一致；中英语言各 85 键，标题/页签/滑条提示/四档档名实际存在；滑条、档位、原生页签、GUI、名称表等类与既有图标均在。`build/libs` r01～r11 十一枚 jar 全保留，未执行 `clean`。
+- **专用服务端冒烟**：前两次 wrapper 等待 ForgeGradle 连接预检未到服务器 JVM，终止后确认无残留 Java。最终 `.\gradlew.bat runServer --no-daemon --no-watch-fs --console=plain --max-workers=1 '-Dsun.net.client.defaultConnectTimeout=3000' '-Dsun.net.client.defaultReadTimeout=3000' -PsmokeTicks=80` 退出 0，**BUILD SUCCESSFUL in 29s**；日志确认 Forge 47.4.0 / Java 17.0.8 / Minecraft 1.20.1，`Done (2.412s)!`，80 tick 后由冒烟处理器自动停服并保存 overworld/nether/end 三个维度，无模组异常或崩溃。开发缓存仍提示旧清单 `0.1.0-r10 -> 0.1.0-r11`；最终 jar 元数据单独解包核对，不把缓存提示当作成品版本错误。
+- **验收边界**：r10 已有用户真实 r10 截图作为界面可运行的反馈，r11 新滑块、名称可见呈现与许可页尚未由本代理在真实 OpenGL 客户端用鼠标键盘验收；自动测试验证档位数学、草稿和构建资源，原生滑条的拖动阻尼、真实 GUI Scale 下标签间距与中文显示须用户替换 r11 后确认。Forge 的 `displayName` 是单字符串，本版优先保持用户指定英文 `Yutong's Flag`，中文名称实际显示于自定义游戏内页签、GUI 标题与本地化发布稿，未谎称 Forge 原生模组列表可同时显示两种标题。
