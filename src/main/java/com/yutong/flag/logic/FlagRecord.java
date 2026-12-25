@@ -53,6 +53,7 @@ public final class FlagRecord {
         FlagTransform t = this.transform;
         tag.putFloat("offsetX", t.offsetX()); tag.putFloat("offsetY", t.offsetY()); tag.putFloat("offsetZ", t.offsetZ());
         tag.putFloat("scale", t.scale()); tag.putFloat("yaw", t.yaw()); tag.putFloat("pitch", t.pitch()); tag.putFloat("roll", t.roll());
+        tag.putFloat("waveAmplitude", t.waveAmplitude());
         tag.putInt("symmetry", t.symmetry().id());
         return tag;
     }
@@ -65,10 +66,13 @@ public final class FlagRecord {
         // r06 and earlier had no orientation: those poles were always placed facing north.
         Direction savedFacing = Direction.byName(tag.getString("facing"));
         record.setFacing(savedFacing);
+        float waveAmplitude = tag.contains("waveAmplitude")
+                ? (float) FlagSoftWave.safeAmplitude(tag.getFloat("waveAmplitude"))
+                : FlagTransform.DEFAULT_WAVE_AMPLITUDE;
         record.transform = new FlagTransform(tag.getFloat("offsetX"), tag.getFloat("offsetY"), tag.getFloat("offsetZ"),
                 tag.contains("scale") ? tag.getFloat("scale") : 1.0F,
                 tag.getFloat("yaw"), tag.getFloat("pitch"), tag.getFloat("roll"),
-                FlagSymmetry.fromId(tag.getInt("symmetry")));
+                waveAmplitude, FlagSymmetry.fromId(tag.getInt("symmetry")));
         return record;
     }
 }

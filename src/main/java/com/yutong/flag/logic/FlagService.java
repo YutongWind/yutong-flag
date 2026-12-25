@@ -50,7 +50,12 @@ public final class FlagService {
         if (pole.isActivated()) { return RequestResult.OK; }
         if (!FlagStructure.isValid(level, pos)) { debug("activation at {} rejected: incomplete structure", pos); return RequestResult.STRUCTURE_INVALID; }
         FlagSavedData data = FlagSavedData.get(level.getServer());
-        FlagRecord record = data.findAt(level.dimension(), pos);
+        FlagRecord record = validRecordAt(level, pos);
+        if (record != null) {
+            // An inactive pole cannot legitimately own a live record. Release a stale identity before allocating anew.
+            invalidateRecord(level, record, "stale record replaced during activation");
+            record = null;
+        }
         net.minecraft.core.Direction facing = level.getBlockState(pos).getValue(SpecialFlagBlock.FACING);
         if (record == null) { record = data.create(level.dimension(), pos); }
         if (record.facing() != facing) {
@@ -79,7 +84,7 @@ public final class FlagService {
         if (!(level.getBlockState(pos).getBlock() instanceof SpecialFlagBlock)) { return RequestResult.WRONG_BLOCK; }
         if (!(level.getBlockEntity(pos) instanceof SpecialFlagBlockEntity pole)) { return RequestResult.NO_BLOCK_ENTITY; }
         if (!pole.isActivated()) { return RequestResult.NOT_ACTIVATED; }
-        FlagRecord record = FlagSavedData.get(player.server).findAt(level.dimension(), pos);
+        FlagRecord record = validRecordAt(level, pos);
         if (record == null) { return RequestResult.NO_ENTITY; }
         return applyMotion(level, record, action, distance, time);
     }
@@ -114,8 +119,8 @@ public final class FlagService {
         if (record == null) { return new Target(RequestResult.UNKNOWN_FLAG, null, null); }
         ServerLevel level = server.getLevel(record.dimension());
         if (level == null || !level.hasChunkAt(record.pole())) { return new Target(RequestResult.NOT_LOADED, null, null); }
-        if (!(level.getBlockState(record.pole()).getBlock() instanceof SpecialFlagBlock)
-                || !(level.getBlockEntity(record.pole()) instanceof SpecialFlagBlockEntity pole) || !pole.isActivated()) {
+        if (!isBoundPoleStillValid(level, record)) {
+            invalidateRecord(level, record, "invalid structure or unactivated special pole");
             return new Target(RequestResult.WRONG_BLOCK, null, null);
         }
         return new Target(RequestResult.OK, level, record);
@@ -129,15 +134,23 @@ public final class FlagService {
     /** GUI/r09 submission: the mirror choice is part of the full appearance transform. */
     public static RequestResult applyStyle(ServerPlayer player, BlockPos pos, String imageId, float ox, float oy, float oz,
                                            float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry) {
+        return applyStyle(player, pos, imageId, ox, oy, oz, scale, yaw, pitch, roll,
+                FlagTransform.DEFAULT_WAVE_AMPLITUDE, symmetry);
+    }
+
+    /** r10 full appearance submission, including the configured flutter strength. */
+    public static RequestResult applyStyle(ServerPlayer player, BlockPos pos, String imageId, float ox, float oy, float oz,
+                                           float scale, float yaw, float pitch, float roll, float waveAmplitude,
+                                           FlagSymmetry symmetry) {
         if (!validPlayer(player) || pos == null || imageId == null) { return RequestResult.INVALID_PARAMS; }
         if (!rate(player, "style " + pos)) { return RequestResult.RATE_LIMITED; }
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
         if (!withinInteractionRange(player, pos)) { return RequestResult.TOO_FAR; }
         ServerLevel level = player.serverLevel();
         FlagSavedData data = FlagSavedData.get(player.server);
-        FlagRecord record = data.findAt(level.dimension(), pos);
+        FlagRecord record = validRecordAt(level, pos);
         if (record == null) { return RequestResult.NOT_ACTIVATED; }
-        RequestResult result = FlagTransform.validate(ox, oy, oz, scale, yaw, pitch, roll);
+        RequestResult result = FlagTransform.validate(ox, oy, oz, scale, yaw, pitch, roll, waveAmplitude);
         if (result != RequestResult.OK) { return result; }
         if (!imageId.isEmpty() && !ServerImageLibrary.exists(imageId)) { return RequestResult.IMAGE_INVALID; }
         float limit = (float) FlagConfig.maxRotation();
@@ -145,7 +158,7 @@ public final class FlagService {
         float npitch = FlagTransform.normalizeAngle(pitch, limit);
         float nroll = FlagTransform.normalizeAngle(roll, limit);
         record.setImageId(imageId);
-        record.setTransform(new FlagTransform(ox, oy, oz, scale, nyaw, npitch, nroll, symmetry));
+        record.setTransform(new FlagTransform(ox, oy, oz, scale, nyaw, npitch, nroll, waveAmplitude, symmetry));
         data.setDirty();
         syncEntity(level, record);
         return RequestResult.OK;
@@ -163,20 +176,27 @@ public final class FlagService {
      */
     public static RequestResult applyStyleNamed(ServerPlayer player, String name, String imageId, float ox, float oy, float oz,
                                                 float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry) {
+        return applyStyleNamed(player, name, imageId, ox, oy, oz, scale, yaw, pitch, roll, null, symmetry);
+    }
+
+    /** r10 GUI submission. A null amplitude or symmetry preserves that saved field (commands stay partial-update safe). */
+    public static RequestResult applyStyleNamed(ServerPlayer player, String name, String imageId, float ox, float oy, float oz,
+                                                float scale, float yaw, float pitch, float roll, Float waveAmplitude, FlagSymmetry symmetry) {
         if (!validPlayer(player) || imageId == null) { return RequestResult.INVALID_PLAYER; }
         if (!rate(player, "named style " + name)) { return RequestResult.RATE_LIMITED; }
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
         Target target = resolve(player.server, name);
         if (target.result() != RequestResult.OK) { return target.result(); }
-        RequestResult validation = FlagTransform.validate(ox, oy, oz, scale, yaw, pitch, roll);
+        FlagRecord record = target.record();
+        float chosenAmplitude = waveAmplitude == null ? record.transform().waveAmplitude() : waveAmplitude;
+        RequestResult validation = FlagTransform.validate(ox, oy, oz, scale, yaw, pitch, roll, chosenAmplitude);
         if (validation != RequestResult.OK) { return validation; }
         if (!imageId.isEmpty() && !ServerImageLibrary.exists(imageId)) { return RequestResult.IMAGE_INVALID; }
         float limit = (float) FlagConfig.maxRotation();
-        FlagRecord record = target.record();
         FlagSymmetry chosen = symmetry == null ? record.transform().symmetry() : symmetry;
         record.setImageId(imageId);
         record.setTransform(new FlagTransform(ox, oy, oz, scale, FlagTransform.normalizeAngle(yaw, limit),
-                FlagTransform.normalizeAngle(pitch, limit), FlagTransform.normalizeAngle(roll, limit), chosen));
+                FlagTransform.normalizeAngle(pitch, limit), FlagTransform.normalizeAngle(roll, limit), chosenAmplitude, chosen));
         FlagSavedData.get(player.server).setDirty();
         syncEntity(target.level(), record);
         return RequestResult.OK;
@@ -190,6 +210,21 @@ public final class FlagService {
         Target target = resolve(player.server, name);
         if (target.result() != RequestResult.OK) { return target.result(); }
         target.record().setTransform(target.record().transform().withSymmetry(symmetry));
+        FlagSavedData.get(player.server).setDirty();
+        syncEntity(target.level(), target.record());
+        return RequestResult.OK;
+    }
+
+    /** Adjust only flutter amplitude; the picture, pose, mirrors and motion remain untouched. */
+    public static RequestResult setWaveAmplitudeNamed(ServerPlayer player, String name, float waveAmplitude) {
+        if (!validPlayer(player)) { return RequestResult.INVALID_PLAYER; }
+        if (!rate(player, "wave " + name)) { return RequestResult.RATE_LIMITED; }
+        if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
+        RequestResult validation = FlagTransform.validateWaveAmplitude(waveAmplitude);
+        if (validation != RequestResult.OK) { return validation; }
+        Target target = resolve(player.server, name);
+        if (target.result() != RequestResult.OK) { return target.result(); }
+        target.record().setTransform(target.record().transform().withWaveAmplitude(waveAmplitude));
         FlagSavedData.get(player.server).setDirty();
         syncEntity(target.level(), target.record());
         return RequestResult.OK;
@@ -215,7 +250,7 @@ public final class FlagService {
         if (!withinInteractionRange(player, pos)) { return RequestResult.TOO_FAR; }
         ServerLevel level = player.serverLevel();
         FlagSavedData data = FlagSavedData.get(player.server);
-        FlagRecord record = data.findAt(level.dimension(), pos);
+        FlagRecord record = validRecordAt(level, pos);
         if (record == null) { return RequestResult.NOT_ACTIVATED; }
         if (!ServerImageLibrary.exists(imageId)) { return RequestResult.IMAGE_INVALID; }
         record.setImageId(imageId);
@@ -229,7 +264,7 @@ public final class FlagService {
         if (!rate(player, "image " + pos)) { return RequestResult.RATE_LIMITED; }
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
         if (!withinInteractionRange(player, pos)) { return RequestResult.TOO_FAR; }
-        FlagRecord record = FlagSavedData.get(player.server).findAt(player.serverLevel().dimension(), pos);
+        FlagRecord record = validRecordAt(player.serverLevel(), pos);
         if (record == null) { return RequestResult.NOT_ACTIVATED; }
         if (!imageId.isEmpty() && !ServerImageLibrary.exists(imageId)) { return RequestResult.IMAGE_INVALID; }
         record.setImageId(imageId);
@@ -239,8 +274,9 @@ public final class FlagService {
     }
 
     private static void syncEntity(ServerLevel level, FlagRecord record) {
-        FlagEntity entity = findBoundFlag(level, record.pole());
-        if (entity != null) { entity.applyAppearance(record); }
+        for (Entity entity : level.getAllEntities()) {
+            if (entity instanceof FlagEntity flag && flag.isBoundTo(record.pole())) { flag.applyAppearance(record); }
+        }
     }
 
     public static RequestResult renameLocal(ServerPlayer player, BlockPos pos, String newName) {
@@ -249,7 +285,7 @@ public final class FlagService {
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
         if (!withinInteractionRange(player, pos)) { return RequestResult.TOO_FAR; }
         FlagSavedData data = FlagSavedData.get(player.server);
-        FlagRecord record = data.findAt(player.serverLevel().dimension(), pos);
+        FlagRecord record = validRecordAt(player.serverLevel(), pos);
         return record == null ? RequestResult.UNKNOWN_FLAG : data.rename(record, newName);
     }
 
@@ -272,8 +308,11 @@ public final class FlagService {
     public static void removeBoundFlags(ServerLevel level, BlockPos pos) {
         FlagRecord removed = FlagSavedData.get(level.getServer()).removeAt(level.dimension(), pos);
         if (removed != null) { debug("released {} at {}", removed.name(), pos); }
-        FlagEntity entity = findBoundFlag(level, pos);
-        if (entity != null) { entity.discard(); }
+        List<FlagEntity> bound = new java.util.ArrayList<>();
+        for (Entity entity : level.getAllEntities()) {
+            if (entity instanceof FlagEntity flag && flag.isBoundTo(pos)) { bound.add(flag); }
+        }
+        for (FlagEntity flag : bound) { flag.discard(); }
     }
 
     /** Called before any structural piece disappears; all four kinds belong to the system above/below them. */
@@ -303,7 +342,7 @@ public final class FlagService {
     public static FlagSnapshot snapshot(ServerPlayer player, BlockPos pos) {
         ServerLevel level = player.serverLevel();
         boolean active = level.getBlockEntity(pos) instanceof SpecialFlagBlockEntity pole && pole.isActivated();
-        FlagRecord record = FlagSavedData.get(player.server).findAt(level.dimension(), pos);
+        FlagRecord record = validRecordAt(level, pos);
         FlagEntity entity = findBoundFlag(level, pos);
         boolean allowed = permitted(player) && withinInteractionRange(player, pos) && active && entity != null;
         RequestResult reason = allowed ? RequestResult.OK : !permitted(player) ? RequestResult.NO_PERMISSION
@@ -314,7 +353,40 @@ public final class FlagService {
         return new FlagSnapshot(pos, active, entity != null, entity == null ? defaultY : entity.getY(),
                 entity == null ? defaultY : entity.getTargetY(), entity != null && entity.isMoving(), defaultY,
                 allowed, reason, record == null ? "" : record.name(), record == null ? "" : record.imageId(),
-                t.offsetX(), t.offsetY(), t.offsetZ(), t.scale(), t.yaw(), t.pitch(), t.roll(), t.symmetry());
+                t.offsetX(), t.offsetY(), t.offsetZ(), t.scale(), t.yaw(), t.pitch(), t.roll(), t.symmetry(), t.waveAmplitude());
+    }
+
+    /** A loaded record must still own a complete, activated special pole. Unloaded chunks are deliberately left alone. */
+    private static boolean isBoundPoleStillValid(ServerLevel level, FlagRecord record) {
+        if (!level.hasChunkAt(record.pole())) { return true; }
+        return FlagStructure.isValid(level, record.pole())
+                && level.getBlockEntity(record.pole()) instanceof SpecialFlagBlockEntity pole && pole.isActivated();
+    }
+
+    private static FlagRecord validRecordAt(ServerLevel level, BlockPos pos) {
+        FlagRecord record = FlagSavedData.get(level.getServer()).findAt(level.dimension(), pos);
+        if (record != null && !isBoundPoleStillValid(level, record)) {
+            invalidateRecord(level, record, "broken or stale pole system");
+            return null;
+        }
+        return record;
+    }
+
+    private static void invalidateRecord(ServerLevel level, FlagRecord record, String why) {
+        FlagSavedData.get(level.getServer()).removeAll(List.of(record));
+        removeBoundFlags(level, record.pole());
+        debug("released {} at {}: {}", record.name(), record.pole(), why);
+    }
+
+    /** Startup sweep only touches chunks that are already loaded; unloaded systems keep their saved name and state. */
+    public static void reconcileLoaded(MinecraftServer server) {
+        FlagSavedData data = FlagSavedData.get(server);
+        for (FlagRecord record : data.records()) {
+            ServerLevel level = server.getLevel(record.dimension());
+            if (level != null && level.hasChunkAt(record.pole()) && !isBoundPoleStillValid(level, record)) {
+                invalidateRecord(level, record, "loaded structure failed startup verification");
+            }
+        }
     }
 
     public static List<String> galleryIds() { return ServerImageLibrary.listIds(); }

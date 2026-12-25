@@ -17,12 +17,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** World-scoped, authoritative registry of named flagpole systems. */
 public final class FlagSavedData extends SavedData {
+    private static final Logger LOGGER = LoggerFactory.getLogger("yutong_flag");
     private final Map<UUID, FlagRecord> byId = new LinkedHashMap<>();
-    private final Map<String, UUID> byName = new LinkedHashMap<>();
-    private int nextNumber = 1;
+    private final FlagNameTable names = new FlagNameTable();
 
     public static FlagSavedData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FlagSavedData::load, FlagSavedData::new, "yutong_flag_systems");
@@ -30,13 +32,28 @@ public final class FlagSavedData extends SavedData {
 
     public static FlagSavedData load(CompoundTag tag) {
         FlagSavedData data = new FlagSavedData();
-        data.nextNumber = Math.max(1, tag.getInt("nextNumber"));
+        data.names.setNextNumber(tag.getInt("nextNumber"));
         ListTag list = tag.getList("systems", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
-            FlagRecord record = FlagRecord.load(list.getCompound(i));
-            if (!record.name().isEmpty() && !data.byName.containsKey(key(record.name()))) {
+            CompoundTag entry = list.getCompound(i);
+            if (!entry.hasUUID("id")) { continue; }
+            try {
+                FlagRecord record = FlagRecord.load(entry);
+                if (data.byId.containsKey(record.id())) {
+                    LOGGER.warn("Ignored duplicate flag system id at saved index {}", i);
+                    continue;
+                }
+                if (data.findAt(record.dimension(), record.pole()) != null) {
+                    LOGGER.warn("Ignored flag system {} sharing a binding position with an earlier record", record.id());
+                    continue;
+                }
+                if (!data.names.restore(record.id(), record.name())) {
+                    LOGGER.warn("Ignored flag system {} with an invalid or duplicate name", record.id());
+                    continue;
+                }
                 data.byId.put(record.id(), record);
-                data.byName.put(key(record.name()), record.id());
+            } catch (RuntimeException ex) {
+                LOGGER.warn("Ignored damaged flag system at saved index {}", i, ex);
             }
         }
         return data;
@@ -44,7 +61,7 @@ public final class FlagSavedData extends SavedData {
 
     @Override
     public CompoundTag save(CompoundTag tag) {
-        tag.putInt("nextNumber", this.nextNumber);
+        tag.putInt("nextNumber", this.names.nextNumber());
         ListTag list = new ListTag();
         for (FlagRecord record : this.byId.values()) {
             list.add(record.save());
@@ -63,7 +80,7 @@ public final class FlagSavedData extends SavedData {
     }
 
     public FlagRecord findByName(String name) {
-        UUID id = this.byName.get(key(name));
+        UUID id = this.names.findId(name);
         return id == null ? null : this.byId.get(id);
     }
 
@@ -72,37 +89,25 @@ public final class FlagSavedData extends SavedData {
     }
 
     public List<String> names() {
-        List<String> names = new ArrayList<>();
-        for (FlagRecord record : this.byId.values()) {
-            names.add(record.name());
-        }
-        Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
-        return names;
+        return this.names.names();
     }
 
     public FlagRecord create(ResourceKey<Level> dimension, BlockPos pole) {
-        String name;
-        do {
-            name = "flag_" + this.nextNumber++;
-        } while (this.byName.containsKey(key(name)));
-        FlagRecord record = new FlagRecord(UUID.randomUUID(), name, dimension, pole);
+        UUID id = UUID.randomUUID();
+        String name = this.names.allocate(id);
+        FlagRecord record = new FlagRecord(id, name, dimension, pole);
         this.byId.put(record.id(), record);
-        this.byName.put(key(record.name()), record.id());
         this.setDirty();
         return record;
     }
 
     public RequestResult rename(FlagRecord record, String newName) {
-        if (!validName(newName)) {
-            return RequestResult.INVALID_PARAMS;
+        if (record == null || this.byId.get(record.id()) != record) {
+            return RequestResult.UNKNOWN_FLAG;
         }
-        UUID owner = this.byName.get(key(newName));
-        if (owner != null && !owner.equals(record.id())) {
-            return RequestResult.NAME_TAKEN;
-        }
-        this.byName.remove(key(record.name()));
+        RequestResult result = this.names.rename(record.id(), newName);
+        if (result != RequestResult.OK) { return result; }
         record.rename(newName);
-        this.byName.put(key(newName), record.id());
         this.setDirty();
         return RequestResult.OK;
     }
@@ -110,8 +115,8 @@ public final class FlagSavedData extends SavedData {
     public FlagRecord removeAt(ResourceKey<Level> dimension, BlockPos pole) {
         FlagRecord record = this.findAt(dimension, pole);
         if (record != null) {
-            this.byId.remove(record.id());
-            this.byName.remove(key(record.name()));
+            this.byId.remove(record.id(), record);
+            this.names.remove(record.id());
             this.setDirty();
         }
         return record;
@@ -121,7 +126,7 @@ public final class FlagSavedData extends SavedData {
         boolean changed = false;
         for (FlagRecord record : records) {
             if (this.byId.remove(record.id(), record)) {
-                this.byName.remove(key(record.name()), record.id());
+                this.names.remove(record.id());
                 changed = true;
             }
         }
@@ -129,12 +134,6 @@ public final class FlagSavedData extends SavedData {
     }
 
     public static boolean validName(String name) {
-        return name != null && !name.isEmpty() && name.length() <= 32
-                && !name.equalsIgnoreCase("up") && !name.equalsIgnoreCase("down")
-                && name.matches("[\\p{L}\\p{N}_-]+");
-    }
-
-    private static String key(String name) {
-        return name.toLowerCase(Locale.ROOT);
+        return FlagNameTable.validName(name);
     }
 }

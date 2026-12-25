@@ -80,4 +80,29 @@ class FlagSymmetryAndTransformTest {
         }
         assertSame(FlagSymmetry.NONE, original.withSymmetry(null).symmetry());
     }
+
+    @Test
+    void flutterAmplitudeHasAnIndependentIdentityDefaultAndCopyOperation() {
+        FlagTransform legacy = new FlagTransform(1, 2, 3, 1.5F, 4, 5, 6, FlagSymmetry.BOTH);
+        assertEquals(FlagTransform.DEFAULT_WAVE_AMPLITUDE, legacy.waveAmplitude());
+        assertEquals(FlagTransform.DEFAULT_WAVE_AMPLITUDE, FlagTransform.IDENTITY.waveAmplitude());
+        FlagTransform custom = legacy.withWaveAmplitude(1.75F);
+        assertEquals(1.75F, custom.waveAmplitude());
+        assertEquals(legacy.offsetX(), custom.offsetX());
+        assertEquals(legacy.offsetY(), custom.offsetY());
+        assertEquals(legacy.offsetZ(), custom.offsetZ());
+        assertEquals(legacy.scale(), custom.scale());
+        assertEquals(legacy.yaw(), custom.yaw());
+        assertEquals(legacy.pitch(), custom.pitch());
+        assertEquals(legacy.roll(), custom.roll());
+        assertSame(FlagSymmetry.BOTH, custom.symmetry());
+
+        FlagTransform mirrored = custom.withSymmetry(FlagSymmetry.VERTICAL);
+        assertEquals(1.75F, mirrored.waveAmplitude(), "a mirror toggle must not reset flutter strength");
+        assertSame(FlagSymmetry.VERTICAL, mirrored.symmetry());
+        assertEquals(custom, custom.withWaveAmplitude(1.75F));
+        FlagTransform canCurl = new FlagTransform(0, 0, 0, 1, 0, 0, 0, 2.0F, FlagSymmetry.HORIZONTAL);
+        assertEquals(2.0F, canCurl.waveAmplitude());
+        assertSame(FlagSymmetry.HORIZONTAL, canCurl.symmetry());
+    }
 }

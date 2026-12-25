@@ -2,9 +2,9 @@ package com.yutong.flag.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.yutong.flag.logic.FlagAction;
+import com.yutong.flag.logic.FlagGuiDraft;
 import com.yutong.flag.logic.FlagSnapshot;
 import com.yutong.flag.logic.FlagTransform;
-import com.yutong.flag.logic.FlagSymmetry;
 import com.yutong.flag.logic.RequestResult;
 import com.yutong.flag.network.FlagActionRequestPacket;
 import com.yutong.flag.network.FlagStylePacket;
@@ -29,8 +29,10 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -52,8 +54,12 @@ public class FlagControlScreen extends Screen {
     private static final int MUTED = 0xFF8195AC;
     private static final Pattern NUMBER_FILTER = Pattern.compile("-?\\d*(\\.\\d*)?");
     private static final long LOCAL_UPLOAD_LIMIT = 64L * 1024L * 1024L;
+    /** UI drafts and the latest gallery stay client-side only; a logout/session change clears both. */
+    private static final Map<String, FlagGuiDraft> DRAFTS = new HashMap<>();
+    private static List<String> GALLERY_IDS = List.of();
 
     private final BlockPos polePos;
+    private final FlagGuiDraft draft;
     private FlagSnapshot snapshot;
     private RequestResult lastResult;
     private EditBox distanceBox;
@@ -65,6 +71,7 @@ public class FlagControlScreen extends Screen {
     private EditBox yawBox;
     private EditBox pitchBox;
     private EditBox rollBox;
+    private EditBox amplitudeBox;
     private final List<EditBox> transformBoxes = new ArrayList<>();
     private Button upButton;
     private Button downButton;
@@ -78,18 +85,12 @@ public class FlagControlScreen extends Screen {
     private Button applyGalleryButton;
     private Button applyTransformButton;
     private Button clearImageButton;
+    private Button applyWaveButton;
     private Button mirrorHorizontalButton;
     private Button mirrorVerticalButton;
-    private boolean upSelected = true;
-    private boolean mirrorHorizontal;
-    private boolean mirrorVertical;
-
-    private List<String> galleryIds = List.of();
-    private int galleryIndex;
     private byte[] localPngBytes;
     private boolean hasLocalPreview;
     private boolean showingLocalPreview;
-    private boolean previewGallery;
     private PendingUpload pendingUpload;
 
     private static final class PendingUpload {
@@ -110,9 +111,26 @@ public class FlagControlScreen extends Screen {
         this.polePos = polePos.immutable();
         this.snapshot = snapshot;
         this.lastResult = snapshot.reason();
-        FlagSymmetry symmetry = snapshot.transform().symmetry();
-        this.mirrorHorizontal = symmetry.mirrorsU();
-        this.mirrorVertical = symmetry.mirrorsV();
+        String key = sessionKey(polePos);
+        FlagGuiDraft existing = DRAFTS.get(key);
+        if (existing == null) {
+            existing = new FlagGuiDraft(snapshot.transform());
+            existing.updateGallery(GALLERY_IDS);
+            DRAFTS.put(key, existing);
+        }
+        this.draft = existing;
+    }
+
+    private static String sessionKey(BlockPos pos) {
+        Minecraft minecraft = Minecraft.getInstance();
+        String dimension = minecraft.level == null ? "" : minecraft.level.dimension().location().toString();
+        return dimension + "|" + pos.asLong();
+    }
+
+    /** Called by the client session event on logout so no values leak into another world/session. */
+    public static void clearSessionState() {
+        DRAFTS.clear();
+        GALLERY_IDS = List.of();
     }
 
     public boolean matches(BlockPos pos) {
@@ -120,29 +138,27 @@ public class FlagControlScreen extends Screen {
     }
 
     /** Called from the client packet handler on the render thread. */
-    public void applyServerSync(FlagSnapshot newSnapshot, RequestResult newResult) {
-        boolean imageChanged = !this.snapshot.imageId().equals(newSnapshot.imageId());
+    public void applyServerSync(FlagSnapshot newSnapshot, RequestResult newResult, UUID uploadId) {
         this.snapshot = newSnapshot;
         this.lastResult = newResult;
-        if (this.pendingUpload != null) {
+        // Only the reply to this exact upload finishes it. Refresh/motion/style replies
+        // and broadcasts for another transfer never cancel or replace the operator's draft.
+        if (this.pendingUpload != null && this.pendingUpload.transferId.equals(uploadId)) {
             if (newResult == RequestResult.OK) {
+                this.hasLocalPreview = false;
                 this.showingLocalPreview = false;
-                this.previewGallery = false;
+                this.localPngBytes = null;
+            } else {
+                this.showingLocalPreview = true;
             }
             this.pendingUpload = null;
-        } else if (imageChanged) {
-            this.showingLocalPreview = false;
-            this.previewGallery = false;
         }
-        this.showTransform(newSnapshot.transform());
         this.updateControls();
     }
 
     public void applyGallery(List<String> ids) {
-        this.galleryIds = List.copyOf(ids);
-        if (this.galleryIndex >= this.galleryIds.size()) {
-            this.galleryIndex = 0;
-        }
+        GALLERY_IDS = List.copyOf(ids);
+        this.draft.updateGallery(GALLERY_IDS);
         this.updateControls();
     }
 
@@ -150,14 +166,16 @@ public class FlagControlScreen extends Screen {
     protected void init() {
         int x = panelX();
         int y = panelY();
-        this.distanceBox = numberBox(x + 14, y + 106, 80, "gui.yutong_flag.distance", "5");
-        this.durationBox = numberBox(x + 110, y + 106, 80, "gui.yutong_flag.duration", "2");
+        this.distanceBox = numberBox(x + 14, y + 106, 80, "gui.yutong_flag.distance", this.draft.distance());
+        this.distanceBox.setResponder(this.draft::setDistance);
+        this.durationBox = numberBox(x + 110, y + 106, 80, "gui.yutong_flag.duration", this.draft.duration());
+        this.durationBox.setResponder(this.draft::setDuration);
         this.upButton = addButton(x + 14, y + 130, 68, 18, "gui.yutong_flag.up.selected", b -> {
-            this.upSelected = true;
+            this.draft.setMoveUp(true);
             this.updateControls();
         });
         this.downButton = addButton(x + 86, y + 130, 68, 18, "gui.yutong_flag.down", b -> {
-            this.upSelected = false;
+            this.draft.setMoveUp(false);
             this.updateControls();
         });
         this.moveButton = addButton(x + 158, y + 130, 80, 18, "gui.yutong_flag.move", b -> sendMove());
@@ -169,23 +187,30 @@ public class FlagControlScreen extends Screen {
                 b -> sendAction(FlagAction.REQUEST_STATE));
 
         int rx = x + 252;
-        FlagTransform transform = this.snapshot.transform();
-        this.offsetXBox = transformBox(rx, y + 188, 76, transform.offsetX());
-        this.offsetYBox = transformBox(rx + 90, y + 188, 76, transform.offsetY());
-        this.offsetZBox = transformBox(rx + 180, y + 188, 76, transform.offsetZ());
-        this.scaleBox = transformBox(rx, y + 226, 70, transform.scale());
-        this.yawBox = transformBox(rx + 82, y + 226, 70, transform.yaw());
-        this.pitchBox = transformBox(rx + 164, y + 226, 70, transform.pitch());
-        this.rollBox = transformBox(rx + 246, y + 226, 70, transform.roll());
+        this.offsetXBox = transformBox(rx, y + 188, 76, 0);
+        this.offsetYBox = transformBox(rx + 90, y + 188, 76, 1);
+        this.offsetZBox = transformBox(rx + 180, y + 188, 76, 2);
+        this.scaleBox = transformBox(rx, y + 226, 70, 3);
+        this.yawBox = transformBox(rx + 82, y + 226, 70, 4);
+        this.pitchBox = transformBox(rx + 164, y + 226, 70, 5);
+        this.rollBox = transformBox(rx + 246, y + 226, 70, 6);
+
+        // Flutter strength is a staged numeric input too. The dedicated action only
+        // changes the wave strength; "Apply transform" also submits this field.
+        this.amplitudeBox = numberBox(x + 14, y + 192, 76, "gui.yutong_flag.wave_amplitude",
+                this.draft.waveAmplitudeText());
+        this.amplitudeBox.setResponder(this.draft::setWaveAmplitudeText);
+        this.applyWaveButton = addButton(x + 98, y + 190, 140, 18, "gui.yutong_flag.apply_wave",
+                b -> applyWaveAmplitude());
 
         // Staged mirror toggles live in the open space right of the preview.
         // They are submitted with the transform, never applied optimistically.
         this.mirrorHorizontalButton = addButton(rx + 150, y + 104, 82, 18, "gui.yutong_flag.mirror_h.off", b -> {
-            this.mirrorHorizontal = !this.mirrorHorizontal;
+            this.draft.toggleMirrorHorizontal();
             this.updateControls();
         });
         this.mirrorVerticalButton = addButton(rx + 238, y + 104, 88, 18, "gui.yutong_flag.mirror_v.off", b -> {
-            this.mirrorVertical = !this.mirrorVertical;
+            this.draft.toggleMirrorVertical();
             this.updateControls();
         });
 
@@ -219,26 +244,11 @@ public class FlagControlScreen extends Screen {
         return box;
     }
 
-    private EditBox transformBox(int x, int y, int width, float value) {
-        EditBox box = numberBox(x, y, width, "gui.yutong_flag.transform", Float.toString(value));
+    private EditBox transformBox(int x, int y, int width, int index) {
+        EditBox box = numberBox(x, y, width, "gui.yutong_flag.transform", this.draft.transformField(index));
+        box.setResponder(value -> this.draft.setTransformField(index, value));
         this.transformBoxes.add(box);
         return box;
-    }
-
-    private void showTransform(FlagTransform transform) {
-        if (this.transformBoxes.size() != 7) {
-            return;
-        }
-        this.offsetXBox.setValue(Float.toString(transform.offsetX()));
-        this.offsetYBox.setValue(Float.toString(transform.offsetY()));
-        this.offsetZBox.setValue(Float.toString(transform.offsetZ()));
-        this.scaleBox.setValue(Float.toString(transform.scale()));
-        this.yawBox.setValue(Float.toString(transform.yaw()));
-        this.pitchBox.setValue(Float.toString(transform.pitch()));
-        this.rollBox.setValue(Float.toString(transform.roll()));
-        FlagSymmetry symmetry = transform.symmetry();
-        this.mirrorHorizontal = symmetry.mirrorsU();
-        this.mirrorVertical = symmetry.mirrorsV();
     }
 
     private boolean writable() {
@@ -252,31 +262,33 @@ public class FlagControlScreen extends Screen {
         boolean writable = this.writable();
         this.distanceBox.setEditable(writable);
         this.durationBox.setEditable(writable);
+        this.amplitudeBox.setEditable(writable);
         for (EditBox box : this.transformBoxes) {
             box.setEditable(writable);
         }
-        this.upButton.setMessage(Component.translatable(this.upSelected
+        this.upButton.setMessage(Component.translatable(this.draft.moveUp()
                 ? "gui.yutong_flag.up.selected" : "gui.yutong_flag.up"));
-        this.downButton.setMessage(Component.translatable(!this.upSelected
+        this.downButton.setMessage(Component.translatable(!this.draft.moveUp()
                 ? "gui.yutong_flag.down.selected" : "gui.yutong_flag.down"));
         this.upButton.active = writable;
         this.downButton.active = writable;
         this.moveButton.active = writable;
         this.stopButton.active = writable;
         this.resetButton.active = writable;
-        this.refreshButton.active = writable;
+        this.refreshButton.active = this.pendingUpload == null;
         this.chooseLocalButton.active = writable;
         this.uploadButton.active = writable && this.hasLocalPreview && this.localPngBytes != null;
         this.applyTransformButton.active = writable;
+        this.applyWaveButton.active = writable;
         this.mirrorHorizontalButton.active = writable;
         this.mirrorVerticalButton.active = writable;
-        this.mirrorHorizontalButton.setMessage(Component.translatable(this.mirrorHorizontal
+        this.mirrorHorizontalButton.setMessage(Component.translatable(this.draft.mirrorsHorizontal()
                 ? "gui.yutong_flag.mirror_h.on" : "gui.yutong_flag.mirror_h.off"));
-        this.mirrorVerticalButton.setMessage(Component.translatable(this.mirrorVertical
+        this.mirrorVerticalButton.setMessage(Component.translatable(this.draft.mirrorsVertical()
                 ? "gui.yutong_flag.mirror_v.on" : "gui.yutong_flag.mirror_v.off"));
         this.clearImageButton.active = writable && (!this.snapshot.imageId().isEmpty() || this.hasLocalPreview);
-        this.applyGalleryButton.active = writable && !this.galleryIds.isEmpty();
-        this.galleryButton.active = !this.galleryIds.isEmpty();
+        this.applyGalleryButton.active = writable && !GALLERY_IDS.isEmpty() && !this.draft.selectedGalleryId().isEmpty();
+        this.galleryButton.active = !GALLERY_IDS.isEmpty();
         if (this.pendingUpload != null) {
             int percent = this.pendingUpload.totalChunks == 0 ? 100
                     : (int) (100L * this.pendingUpload.nextChunk / this.pendingUpload.totalChunks);
@@ -284,11 +296,12 @@ public class FlagControlScreen extends Screen {
         } else {
             this.uploadButton.setMessage(Component.translatable("gui.yutong_flag.upload"));
         }
-        if (this.galleryIds.isEmpty()) {
+        if (GALLERY_IDS.isEmpty()) {
             this.galleryButton.setMessage(Component.translatable("gui.yutong_flag.empty_gallery"));
         } else {
+            int position = GALLERY_IDS.indexOf(this.draft.selectedGalleryId());
             this.galleryButton.setMessage(Component.translatable("gui.yutong_flag.gallery_position",
-                    this.galleryIndex + 1, this.galleryIds.size()));
+                    position < 0 ? "-" : position + 1, GALLERY_IDS.size()));
         }
     }
 
@@ -303,7 +316,7 @@ public class FlagControlScreen extends Screen {
             return;
         }
         ModNetwork.sendToServer(new FlagActionRequestPacket(this.polePos,
-                (this.upSelected ? FlagAction.MOVE_UP : FlagAction.MOVE_DOWN).ordinal(), distance, duration));
+                (this.draft.moveUp() ? FlagAction.MOVE_UP : FlagAction.MOVE_DOWN).ordinal(), distance, duration));
     }
 
     private void sendAction(FlagAction action) {
@@ -311,24 +324,7 @@ public class FlagControlScreen extends Screen {
     }
 
     private FlagTransform readTransform() {
-        try {
-            float ox = Float.parseFloat(this.offsetXBox.getValue().trim());
-            float oy = Float.parseFloat(this.offsetYBox.getValue().trim());
-            float oz = Float.parseFloat(this.offsetZBox.getValue().trim());
-            float scale = Float.parseFloat(this.scaleBox.getValue().trim());
-            float yaw = Float.parseFloat(this.yawBox.getValue().trim());
-            float pitch = Float.parseFloat(this.pitchBox.getValue().trim());
-            float roll = Float.parseFloat(this.rollBox.getValue().trim());
-            FlagTransform transform = new FlagTransform(ox, oy, oz, scale, yaw, pitch, roll,
-                    FlagSymmetry.of(this.mirrorHorizontal, this.mirrorVertical));
-            if (!Float.isFinite(ox) || !Float.isFinite(oy) || !Float.isFinite(oz) || !Float.isFinite(scale)
-                    || !Float.isFinite(yaw) || !Float.isFinite(pitch) || !Float.isFinite(roll)) {
-                return null;
-            }
-            return transform;
-        } catch (NumberFormatException exception) {
-            return null;
-        }
+        return this.draft.parseTransform();
     }
 
     private void applyCurrentTransform() {
@@ -341,7 +337,8 @@ public class FlagControlScreen extends Screen {
     }
 
     private void applyGalleryImage() {
-        if (this.galleryIds.isEmpty()) {
+        String selected = this.draft.selectedGalleryId();
+        if (selected.isEmpty() || !GALLERY_IDS.contains(selected)) {
             return;
         }
         FlagTransform transform = readTransform();
@@ -349,23 +346,37 @@ public class FlagControlScreen extends Screen {
             this.lastResult = RequestResult.INVALID_PARAMS;
             return;
         }
-        sendStyle(this.galleryIds.get(this.galleryIndex), transform);
+        sendStyle(selected, transform);
+    }
+
+    /** Only the flutter strength changes; the server keeps the stored pose, mirrors and image. */
+    private void applyWaveAmplitude() {
+        Float amplitude = this.draft.parseWaveAmplitude();
+        if (amplitude == null) {
+            this.lastResult = RequestResult.INVALID_PARAMS;
+            this.updateControls();
+            return;
+        }
+        sendStyle(this.snapshot.imageId(), this.snapshot.transform().withWaveAmplitude(amplitude));
     }
 
     private void cycleGallery() {
-        if (!this.galleryIds.isEmpty()) {
-            this.galleryIndex = (this.galleryIndex + 1) % this.galleryIds.size();
-            this.previewGallery = true;
+        if (!GALLERY_IDS.isEmpty()) {
+            this.draft.cycleGallery(GALLERY_IDS);
             this.updateControls();
         }
     }
 
     private void sendStyle(String imageId, FlagTransform transform) {
+        // A staged local file is a separate, unsent choice. Submitting a style discards
+        // that preview, but never resets any typed numeric/mirror setting.
+        this.localPngBytes = null;
+        this.hasLocalPreview = false;
         this.showingLocalPreview = false;
-        this.previewGallery = false;
+        this.draft.setPreviewGallery(false);
         ModNetwork.sendStyleToServer(new FlagStylePacket(this.polePos, imageId, transform.offsetX(),
                 transform.offsetY(), transform.offsetZ(), transform.scale(), transform.yaw(),
-                transform.pitch(), transform.roll(), transform.symmetry()));
+                transform.pitch(), transform.roll(), transform.waveAmplitude(), transform.symmetry()));
     }
 
     private void chooseLocalImage() {
@@ -400,7 +411,8 @@ public class FlagControlScreen extends Screen {
             this.pendingUpload = null;
             this.hasLocalPreview = true;
             this.showingLocalPreview = true;
-            this.previewGallery = false;
+            this.lastResult = RequestResult.OK;
+            this.draft.setPreviewGallery(false);
             ClientImageCache.putLocalPreview(image);
             this.updateControls();
         } catch (Exception exception) {
@@ -429,7 +441,7 @@ public class FlagControlScreen extends Screen {
         int total = (this.localPngBytes.length + ClientImageCache.CHUNK_BYTES - 1) / ClientImageCache.CHUNK_BYTES;
         this.pendingUpload = new PendingUpload(UUID.randomUUID(), this.localPngBytes.clone(), total);
         this.showingLocalPreview = true;
-        this.previewGallery = false;
+        this.draft.setPreviewGallery(false);
         this.updateControls();
     }
 
@@ -438,7 +450,7 @@ public class FlagControlScreen extends Screen {
         boolean hadStoredImage = !this.snapshot.imageId().isEmpty();
         this.hasLocalPreview = false;
         this.showingLocalPreview = false;
-        this.previewGallery = false;
+        this.draft.setPreviewGallery(false);
         this.localPngBytes = null;
         this.pendingUpload = null;
         if (hadStoredImage) {
@@ -516,6 +528,8 @@ public class FlagControlScreen extends Screen {
         graphics.fill(lx, y + 84, x + 238, y + 85, BORDER);
         label(graphics, lx, y + 94, "gui.yutong_flag.distance");
         label(graphics, x + 110, y + 94, "gui.yutong_flag.duration");
+        label(graphics, lx, y + 178, "gui.yutong_flag.wave_amplitude");
+        graphics.drawString(this.font, tr("gui.yutong_flag.wave_hint"), lx, y + 216, MUTED, false);
 
         int rx = x + 252;
         label(graphics, rx, y + 176, "gui.yutong_flag.offset");
@@ -531,13 +545,17 @@ public class FlagControlScreen extends Screen {
             graphics.drawString(this.font, tr("gui.yutong_flag.uploading",
                     (int) (100L * this.pendingUpload.nextChunk / this.pendingUpload.totalChunks)),
                     lx, statusY, ACCENT, false);
+        } else if (this.lastResult != RequestResult.OK) {
+            String result = tr("gui.yutong_flag.result", tr("message.yutong_flag.result."
+                    + this.lastResult.name().toLowerCase(Locale.ROOT)));
+            graphics.drawString(this.font, result, lx, statusY,
+                    ERROR_COLOR, false);
         } else if (this.showingLocalPreview && this.hasLocalPreview) {
             graphics.drawString(this.font, tr("gui.yutong_flag.local_ready"), lx, statusY, ACCENT, false);
         } else {
             String result = tr("gui.yutong_flag.result", tr("message.yutong_flag.result."
                     + this.lastResult.name().toLowerCase(Locale.ROOT)));
-            graphics.drawString(this.font, result, lx, statusY,
-                    this.lastResult == RequestResult.OK ? OK_COLOR : ERROR_COLOR, false);
+            graphics.drawString(this.font, result, lx, statusY, OK_COLOR, false);
         }
         String hint = this.snapshot.allowed()
                 ? tr("gui.yutong_flag.server_note")
@@ -568,8 +586,8 @@ public class FlagControlScreen extends Screen {
             texHeight = local.height();
         } else {
             String previewId = this.snapshot.imageId();
-            if (this.previewGallery && !this.galleryIds.isEmpty()) {
-                previewId = this.galleryIds.get(this.galleryIndex);
+            if (this.draft.previewGallery() && !this.draft.selectedGalleryId().isEmpty()) {
+                previewId = this.draft.selectedGalleryId();
             }
             if (previewId.isEmpty()) {
                 graphics.drawCenteredString(this.font, Component.translatable("gui.yutong_flag.no_image"),

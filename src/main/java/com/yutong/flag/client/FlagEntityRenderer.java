@@ -76,7 +76,7 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         // The wave is a visual sampling in the same mast-local coordinates.
         // Its clock is the interpolated client age, smooth between server ticks.
         double waveSeconds = (entity.tickCount + partialTicks) / 20.0D;
-        FlagSoftWave.fillGrid(width, HEIGHT, waveSeconds, waveVertices);
+        FlagSoftWave.fillGrid(width, HEIGHT, waveSeconds, entity.getWaveAmplitude(), waveVertices);
         FlagSymmetry symmetry = entity.getSymmetry();
         boolean mirrorU = symmetry.mirrorsU();
         boolean mirrorV = symmetry.mirrorsV();

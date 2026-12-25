@@ -8,7 +8,7 @@ public record FlagSnapshot(
         BlockPos pos, boolean activated, boolean hasEntity, double entityY, double targetY,
         boolean isMoving, double defaultY, boolean allowed, RequestResult reason,
         String name, String imageId, float offsetX, float offsetY, float offsetZ,
-        float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry) {
+        float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry, float waveAmplitude) {
 
     public FlagSnapshot {
         pos = pos.immutable();
@@ -16,11 +16,12 @@ public record FlagSnapshot(
         name = name == null ? "" : name;
         imageId = imageId == null ? "" : imageId;
         symmetry = symmetry == null ? FlagSymmetry.NONE : symmetry;
+        waveAmplitude = (float) FlagSoftWave.safeAmplitude(waveAmplitude);
     }
 
     public FlagTransform transform() {
         return new FlagTransform(this.offsetX, this.offsetY, this.offsetZ, this.scale,
-                this.yaw, this.pitch, this.roll, this.symmetry);
+                this.yaw, this.pitch, this.roll, this.waveAmplitude, this.symmetry);
     }
 
     public void write(FriendlyByteBuf buf) {
@@ -38,6 +39,7 @@ public record FlagSnapshot(
         buf.writeFloat(this.offsetX); buf.writeFloat(this.offsetY); buf.writeFloat(this.offsetZ);
         buf.writeFloat(this.scale); buf.writeFloat(this.yaw); buf.writeFloat(this.pitch); buf.writeFloat(this.roll);
         buf.writeVarInt(this.symmetry.id());
+        buf.writeFloat(this.waveAmplitude);
     }
 
     public static FlagSnapshot read(FriendlyByteBuf buf) {
@@ -55,7 +57,8 @@ public record FlagSnapshot(
         float ox = buf.readFloat(), oy = buf.readFloat(), oz = buf.readFloat(), scale = buf.readFloat();
         float yaw = buf.readFloat(), pitch = buf.readFloat(), roll = buf.readFloat();
         FlagSymmetry symmetry = FlagSymmetry.fromId(buf.readVarInt());
+        float waveAmplitude = buf.readFloat();
         return new FlagSnapshot(pos, activated, hasEntity, entityY, targetY, moving, defaultY, allowed, reason,
-                name, image, ox, oy, oz, scale, yaw, pitch, roll, symmetry);
+                name, image, ox, oy, oz, scale, yaw, pitch, roll, symmetry, waveAmplitude);
     }
 }

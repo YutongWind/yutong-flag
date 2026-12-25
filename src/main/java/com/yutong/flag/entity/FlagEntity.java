@@ -26,6 +26,7 @@ public class FlagEntity extends Entity {
     private static final EntityDataAccessor<Float> DATA_YAW = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_PITCH = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_ROLL = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_WAVE_AMPLITUDE = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> DATA_SYMMETRY = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Direction> DATA_FACING = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.DIRECTION);
     private static final EntityDataAccessor<Integer> DATA_ANIMATION_REVISION = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.INT);
@@ -90,6 +91,7 @@ public class FlagEntity extends Entity {
         this.entityData.set(DATA_OX, t.offsetX()); this.entityData.set(DATA_OY, t.offsetY()); this.entityData.set(DATA_OZ, t.offsetZ());
         this.entityData.set(DATA_SCALE, t.scale()); this.entityData.set(DATA_YAW, t.yaw());
         this.entityData.set(DATA_PITCH, t.pitch()); this.entityData.set(DATA_ROLL, t.roll());
+        this.entityData.set(DATA_WAVE_AMPLITUDE, (float) com.yutong.flag.logic.FlagSoftWave.safeAmplitude(t.waveAmplitude()));
         this.entityData.set(DATA_SYMMETRY, t.symmetry().id());
     }
 
@@ -101,6 +103,7 @@ public class FlagEntity extends Entity {
     public float getYaw() { return this.entityData.get(DATA_YAW); }
     public float getPitch() { return this.entityData.get(DATA_PITCH); }
     public float getRoll() { return this.entityData.get(DATA_ROLL); }
+    public float getWaveAmplitude() { return this.entityData.get(DATA_WAVE_AMPLITUDE); }
     public FlagSymmetry getSymmetry() { return FlagSymmetry.fromId(this.entityData.get(DATA_SYMMETRY)); }
 
     public void startMove(FlagMotion.MovePlan plan) {
@@ -194,6 +197,7 @@ public class FlagEntity extends Entity {
         this.entityData.define(DATA_OX, 0.0F); this.entityData.define(DATA_OY, 0.0F); this.entityData.define(DATA_OZ, 0.0F);
         this.entityData.define(DATA_SCALE, 1.0F); this.entityData.define(DATA_YAW, 0.0F);
         this.entityData.define(DATA_PITCH, 0.0F); this.entityData.define(DATA_ROLL, 0.0F);
+        this.entityData.define(DATA_WAVE_AMPLITUDE, 1.0F);
         this.entityData.define(DATA_SYMMETRY, FlagSymmetry.NONE.id());
         this.entityData.define(DATA_FACING, Direction.NORTH);
         this.entityData.define(DATA_ANIMATION_REVISION, 0);
@@ -222,6 +226,8 @@ public class FlagEntity extends Entity {
         this.entityData.set(DATA_OX, tag.getFloat("offsetX")); this.entityData.set(DATA_OY, tag.getFloat("offsetY")); this.entityData.set(DATA_OZ, tag.getFloat("offsetZ"));
         this.entityData.set(DATA_SCALE, tag.contains("scale") ? tag.getFloat("scale") : 1.0F);
         this.entityData.set(DATA_YAW, tag.getFloat("yaw")); this.entityData.set(DATA_PITCH, tag.getFloat("pitch")); this.entityData.set(DATA_ROLL, tag.getFloat("roll"));
+        this.entityData.set(DATA_WAVE_AMPLITUDE, (float) com.yutong.flag.logic.FlagSoftWave.safeAmplitude(
+                tag.contains("waveAmplitude") ? tag.getFloat("waveAmplitude") : 1.0F));
         this.entityData.set(DATA_SYMMETRY, FlagSymmetry.fromId(tag.getInt("symmetry")).id());
     }
 
@@ -235,6 +241,7 @@ public class FlagEntity extends Entity {
         tag.putString("facing", this.getFacing().getName());
         tag.putFloat("offsetX", this.getOffsetX()); tag.putFloat("offsetY", this.getOffsetY()); tag.putFloat("offsetZ", this.getOffsetZ());
         tag.putFloat("scale", this.getScale()); tag.putFloat("yaw", this.getYaw()); tag.putFloat("pitch", this.getPitch()); tag.putFloat("roll", this.getRoll());
+        tag.putFloat("waveAmplitude", this.getWaveAmplitude());
         tag.putInt("symmetry", this.getSymmetry().id());
     }
 

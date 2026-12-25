@@ -27,6 +27,8 @@ public final class FlagConfig {
     public static final ForgeConfigSpec.IntValue MAX_IMAGE_PIXELS = B.comment("Largest accepted decoded PNG pixel count.").defineInRange("maxImagePixels", 16 * 1024 * 1024, 256, 64 * 1024 * 1024);
     public static final ForgeConfigSpec.IntValue STORED_IMAGE_DIMENSION = B.comment("Longest edge of canonical PNGs stored on disk and sent to clients; aspect ratio is preserved.").defineInRange("storedImageMaxDimension", 1024, 16, 2048);
     public static final ForgeConfigSpec.IntValue MAX_GALLERY_IMAGES = B.comment("Maximum number of canonical PNGs kept in the server library.").defineInRange("maxGalleryImages", 256, 1, 4096);
+    public static final ForgeConfigSpec.DoubleValue MIN_WAVE_AMPLITUDE = B.comment("Smallest accepted flutter amplitude multiplier. Zero freezes the cloth completely flat.").defineInRange("minWaveAmplitude", 0.0, 0.0, 4.0);
+    public static final ForgeConfigSpec.DoubleValue MAX_WAVE_AMPLITUDE = B.comment("Largest accepted flutter amplitude multiplier. 1.0 is the original soft wave.").defineInRange("maxWaveAmplitude", 2.0, 0.0, 4.0);
     public static final ForgeConfigSpec SPEC = B.build();
 
     private FlagConfig() { }
@@ -52,4 +54,6 @@ public final class FlagConfig {
     public static int maxImagePixels() { return MAX_IMAGE_PIXELS.get(); }
     public static int storedImageDimension() { return STORED_IMAGE_DIMENSION.get(); }
     public static int maxGalleryImages() { return MAX_GALLERY_IMAGES.get(); }
+    public static double minWaveAmplitude() { return MIN_WAVE_AMPLITUDE.get(); }
+    public static double maxWaveAmplitude() { return MAX_WAVE_AMPLITUDE.get(); }
 }

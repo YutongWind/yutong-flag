@@ -1,3 +1,11 @@
 {
-  "parent": "yutong_flag:block/flag_base"
+  "parent": "yutong_flag:block/flag_base",
+  "overrides": [
+    {
+      "predicate": {
+        "custom_model_data": 1
+      },
+      "model": "yutong_flag:item/tab_icon"
+    }
+  ]
 }

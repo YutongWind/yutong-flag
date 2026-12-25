@@ -22,8 +22,8 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // r09 adds texture-space symmetry to the full appearance request.
-    private static final String PROTOCOL = "4";
+    // r10 carries the per-flag flutter amplitude and correlates upload results with their transfer.
+    private static final String PROTOCOL = "5";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;
@@ -85,7 +85,7 @@ public final class ModNetwork {
     private static void handleStyle(FlagStylePacket packet, Supplier<NetworkEvent.Context> ctx) {
         server(ctx, player -> {
             RequestResult result = FlagService.applyStyle(player, packet.pos(), packet.imageId(), packet.ox(), packet.oy(),
-                    packet.oz(), packet.scale(), packet.yaw(), packet.pitch(), packet.roll(), packet.symmetry());
+                    packet.oz(), packet.scale(), packet.yaw(), packet.pitch(), packet.roll(), packet.waveAmplitude(), packet.symmetry());
             sendResult(player, packet.pos(), result);
         });
     }

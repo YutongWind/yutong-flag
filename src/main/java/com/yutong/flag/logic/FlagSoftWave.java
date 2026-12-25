@@ -25,6 +25,8 @@ public final class FlagSoftWave {
     public static final double MIN_SHADE = 0.72D;
     public static final double MAX_SWAY = 0.04D;
     public static final double MAX_LIFT = 0.055D;
+    public static final double DEFAULT_WAVE_AMPLITUDE = 1.0D;
+    public static final double MAX_WAVE_AMPLITUDE = 4.0D;
 
     private static final double TAU = Math.PI * 2.0D;
     private static final double WAVELENGTH = 2.4D;
@@ -61,14 +63,23 @@ public final class FlagSoftWave {
      * to the lower edge (1). At u=0, (x,y,z)=(0,-s*height,0) for all inputs.
      */
     public static Sample sample(double u, double s, double width, double height, double timeSeconds) {
+        return sample(u, s, width, height, timeSeconds, DEFAULT_WAVE_AMPLITUDE);
+    }
+
+    /** As above, with {@code waveAmplitude} multiplying every cloth displacement (0 = flat, 1 = default). */
+    public static Sample sample(double u, double s, double width, double height, double timeSeconds, double waveAmplitude) {
         float[] one = new float[STRIDE];
         double safeWidth = safeWidth(width);
-        evaluate(clamp01(u), clamp01(s), safeWidth, safeHeight(height), safeTime(timeSeconds), one, 0);
+        evaluate(clamp01(u), clamp01(s), safeWidth, safeHeight(height), safeTime(timeSeconds), safeAmplitude(waveAmplitude), one, 0);
         return new Sample(one[0], one[1], one[2], one[3], one[4], one[5], one[6]);
     }
 
     /** Fills a reusable row-major grid, row 0 at the top and column 0 at the hoist. */
     public static void fillGrid(double width, double height, double timeSeconds, float[] out) {
+        fillGrid(width, height, timeSeconds, DEFAULT_WAVE_AMPLITUDE, out);
+    }
+
+    public static void fillGrid(double width, double height, double timeSeconds, double waveAmplitude, float[] out) {
         int required = vertexCount() * STRIDE;
         if (out == null || out.length < required) {
             throw new IllegalArgumentException("Soft-wave output needs " + required + " floats");
@@ -76,17 +87,18 @@ public final class FlagSoftWave {
         double safeWidth = safeWidth(width);
         double safeHeight = safeHeight(height);
         double time = safeTime(timeSeconds);
+        double amplitude = safeAmplitude(waveAmplitude);
         int offset = 0;
         for (int row = 0; row <= ROWS; row++) {
             double s = row / (double) ROWS;
             for (int col = 0; col <= COLUMNS; col++) {
-                evaluate(col / (double) COLUMNS, s, safeWidth, safeHeight, time, out, offset);
+                evaluate(col / (double) COLUMNS, s, safeWidth, safeHeight, time, amplitude, out, offset);
                 offset += STRIDE;
             }
         }
     }
 
-    private static void evaluate(double u, double s, double width, double height, double time,
+    private static void evaluate(double u, double s, double width, double height, double time, double strength,
                                  float[] out, int offset) {
         double restX = u * width;
         double cycles = clamp(width / WAVELENGTH, MIN_CYCLES, MAX_CYCLES);
@@ -115,20 +127,22 @@ public final class FlagSoftWave {
         double wave = primarySin + SECOND_HARMONIC * secondSin;
         // A narrow flag needs proportionally less sideways motion: otherwise
         // the ripple would be wider than the cloth and fold it back over the mast.
-        double swayAmplitude = SWAY * Math.min(1.0D, width / 0.5D);
+        double swayAmplitude = strength * SWAY * Math.min(1.0D, width / 0.5D);
+        double liftAmplitude = strength * LIFT;
+        double depthAmplitude = strength * normalization;
 
         double x = restX + swayAmplitude * envelope * swaySin;
-        double y = -s * height + LIFT * envelope * liftCos;
-        double z = normalization * envelope * wave;
+        double y = -s * height + liftAmplitude * envelope * liftCos;
+        double z = depthAmplitude * envelope * wave;
 
         // Tangents of the parametric surface P(u,s) = (x,y,z).
         double xU = width + swayAmplitude * (envelopeRate * swaySin + envelope * swayCos * phaseU);
         double xS = swayAmplitude * envelope * swayCos * Y_BEND;
-        double yU = LIFT * (envelopeRate * liftCos - envelope * liftSin * phaseU);
-        double yS = -height - LIFT * envelope * liftSin * Y_BEND;
-        double zU = normalization * (envelopeRate * wave
+        double yU = liftAmplitude * (envelopeRate * liftCos - envelope * liftSin * phaseU);
+        double yS = -height - liftAmplitude * envelope * liftSin * Y_BEND;
+        double zU = depthAmplitude * (envelopeRate * wave
                 + envelope * (primaryCos * phaseU + SECOND_HARMONIC * secondCos * 2.0D * phaseU));
-        double zS = normalization * envelope * (primaryCos * Y_BEND
+        double zS = depthAmplitude * envelope * (primaryCos * Y_BEND
                 + SECOND_HARMONIC * secondCos * (2.0D * Y_BEND + SECOND_Y_BEND));
 
         // P_s x P_u gives +Z on the flat cloth and follows folds and in-plane bends.
@@ -167,6 +181,11 @@ public final class FlagSoftWave {
         }
         double wrapped = timeSeconds % PERIOD_SECONDS;
         return wrapped < 0.0D ? wrapped + PERIOD_SECONDS : wrapped;
+    }
+
+    /** Non-finite input falls back to the original wave; finite values are bounded to 0..4. */
+    public static double safeAmplitude(double waveAmplitude) {
+        return Double.isFinite(waveAmplitude) ? clamp(waveAmplitude, 0.0D, MAX_WAVE_AMPLITUDE) : DEFAULT_WAVE_AMPLITUDE;
     }
 
     private static double clamp01(double value) {

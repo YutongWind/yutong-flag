@@ -24,7 +24,7 @@ public final class ClientPacketHandler {
     public static void handleStateSync(FlagStateSyncPacket packet) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen instanceof FlagControlScreen screen && screen.matches(packet.pos())) {
-            screen.applyServerSync(packet.snapshot(), packet.lastResult());
+            screen.applyServerSync(packet.snapshot(), packet.lastResult(), packet.uploadId());
         }
     }
 

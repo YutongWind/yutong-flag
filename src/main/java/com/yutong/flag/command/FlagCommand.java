@@ -67,6 +67,10 @@ public final class FlagCommand {
                         .then(Commands.argument("name", StringArgumentType.word()).suggests(NAMES)
                                 .then(Commands.argument("mode", StringArgumentType.word()).suggests(SYMMETRIES)
                                         .executes(FlagCommand::symmetryNamed))))
+                .then(Commands.literal("wave")
+                        .then(Commands.argument("name", StringArgumentType.word()).suggests(NAMES)
+                                .then(Commands.argument("amplitude", StringArgumentType.word())
+                                        .executes(FlagCommand::waveNamed))))
                 .then(Commands.literal("gallery")
                         .then(Commands.argument("filename", StringArgumentType.word())
                                 .executes(c -> gallery(c, null))
@@ -159,6 +163,14 @@ public final class FlagCommand {
         FlagSymmetry symmetry = FlagSymmetry.parse(StringArgumentType.getString(context, "mode"));
         if (symmetry == null) { return 0; }
         return FlagService.setSymmetryNamed(player, name(context), symmetry) == RequestResult.OK ? 1 : 0;
+    }
+
+    private static int waveNamed(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null) { return 0; }
+        double amplitude = number(context, "amplitude");
+        if (!Double.isFinite(amplitude)) { return 0; }
+        return FlagService.setWaveAmplitudeNamed(player, name(context), (float) amplitude) == RequestResult.OK ? 1 : 0;
     }
 
     private static int gallery(CommandContext<CommandSourceStack> context, String flagName) {

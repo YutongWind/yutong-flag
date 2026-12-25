@@ -45,14 +45,14 @@ public final class ImageTransferManager {
         int maxChunks = Math.max(1, FlagConfig.maxUploadBytes() / ServerImageLibrary.CHUNK_BYTES);
         if (upload.total < 1 || upload.total > Math.min(maxChunks + 1, MAX_CHUNKS) || packet.index() != upload.chunks.size()) {
             UPLOADS.remove(player.getUUID());
-            if (packet.index() == 0) { respond(player, packet.pos(), RequestResult.IMAGE_TOO_LARGE); }
+            if (packet.index() == 0) { respond(player, packet.pos(), RequestResult.IMAGE_TOO_LARGE, packet.transferId()); }
             return;
         }
         byte[] data = packet.data();
         if (data == null || data.length == 0 || data.length > ServerImageLibrary.CHUNK_BYTES
                 || (packet.index() < upload.total - 1 && data.length != ServerImageLibrary.CHUNK_BYTES)) {
             UPLOADS.remove(player.getUUID());
-            respond(player, packet.pos(), RequestResult.IMAGE_INVALID);
+            respond(player, packet.pos(), RequestResult.IMAGE_INVALID, upload.transfer);
             return;
         }
         upload.chunks.add(data);
@@ -64,12 +64,12 @@ public final class ImageTransferManager {
         RequestResult[] reason = {RequestResult.IMAGE_INVALID};
         String id = ServerImageLibrary.store(out.toByteArray(), reason);
         RequestResult result = id == null ? reason[0] : FlagService.assignUploadedImage(player, upload.pos, id);
-        respond(player, upload.pos, result);
+        respond(player, upload.pos, result, upload.transfer);
         if (result == RequestResult.OK) { broadcastGallery(server); }
     }
 
-    private static void respond(ServerPlayer player, BlockPos pos, RequestResult result) {
-        ModNetwork.sendSync(player, new FlagStateSyncPacket(pos, FlagService.snapshot(player, pos), result));
+    private static void respond(ServerPlayer player, BlockPos pos, RequestResult result, UUID uploadId) {
+        ModNetwork.sendSync(player, new FlagStateSyncPacket(pos, FlagService.snapshot(player, pos), result, uploadId));
     }
 
     public static void broadcastGallery(MinecraftServer server) {
@@ -86,7 +86,7 @@ public final class ImageTransferManager {
             if (now - entry.getValue().lastTick > 2400L) {
                 iterator.remove();
                 ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-                if (player != null) { respond(player, entry.getValue().pos, RequestResult.IMAGE_INVALID); }
+                if (player != null) { respond(player, entry.getValue().pos, RequestResult.IMAGE_INVALID, entry.getValue().transfer); }
             }
         }
     }
