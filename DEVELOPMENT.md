@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前发行版本：**0.1.0-r08**（r04 功能集 + 旗杆/旗面朝向 + 平滑匀速运动 + 客户端柔波原型）。运行说明与用户操作见 [README.md](README.md)，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r08 的变更与验证记录见本文件末尾。r07 的网络协议为 3；r07→r08 未改协议或存档格式，柔波只在 r08 客户端上显示。
+当前发行版本：**0.1.0-r09**（r04 功能集 + 旗杆/旗面朝向 + 平滑匀速运动 + 固定杆侧柔波 + 绕杆轴变换与镜像）。运行说明与用户操作见 [README.md](README.md)，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r09 的变更与验证记录见本文件末尾。r09 网络协议为 **4**，两端必须同时升级；旧存档的朝向与展示字段兼容读取，新增对称默认 `none`。
 
 ## r04 需求对照
 
@@ -24,7 +24,7 @@
 - `registry/ModBlocks`：四段注册、统一金属属性与体素形状。`FlagStructure` 的体素形状是依据模型包围盒的轴对齐近似，斜肋条/斜摇把的选中与碰撞不是渲染网格的精确逐三角碰撞；选择哪个方块仍由 Minecraft 的体素命中决定。
 - `resources/assets/yutong_flag/models/block/*.json`：直接处理过的四份 Blockbench 导出。保留 faces 的 UV/旋转/原点，父模型为 `minecraft:block/block`，粒子贴图引用各部件图集。`textures/block/` 图集和 `textures/entity/flag_entity.png` 为静态资源。
 - `entity/FlagEntity`：旗面、运动、同步外观；`getBoundingBoxForCulling` 使用覆盖最坏比例与当前 scale/offset 的保守世界 AABB，`shouldRenderAtSqrDistance` 始终为真，避免大图/偏移被视锥或距离错误剔除。服务端不依赖客户端图片像素尺寸。
-- `client/FlagEntityRenderer`：按朝向旋转并围绕旗面中心缩放，偏移按世界轴应用；纹理从客户端缓存取得，透明由 PNG alpha 正常混合。渲染不使用运动本身来改外观变换。r08 在用户变换之后把旗面细分成 32×24 网格，用客户端 `tickCount + partialTicks` 驱动 `logic/FlagSoftWave` 的固定柔波参数；上缘固定、底缘自由，带浅层明暗。它只是客户端布料显示，不写 NBT、不改实体位置或服务端协议，网络/运动/渲染的权威边界不变。
+- `client/FlagEntityRenderer`：r09 把以桅杆顶部挂点为原点的局部坐标系先按核心朝向、再按用户 Y/X/Z 旋转和默认 `none` 对称变换外层 pose；偏移按世界轴应用，缩放、旋转绕杆轴挂点。纹理从客户端缓存取得，透明由 PNG alpha 正常混合。32×24 网格由客户端 `tickCount + partialTicks` 驱动 `logic/FlagSoftWave`：杆侧 AB 整条固定、波由 AB 流向 CD，布料起伏随姿态整体转动；镜像只交换 UV，不翻转绕序。柔波只是客户端显示，不写 NBT/不改实体权威位置或服务端运动；r09 的对称设置则作为持久化外观字段同步并随样式包提交。
 - `client/ClientImageCache`：本地候选用 `DynamicTexture` 预览；服务器规范图片按 ID 下载、注册/替换动态纹理、引用计数与释放；未加载时用动态占位/小图。网络收包切回渲染线程。
 - `network/ModNetwork`、`ImageTransferManager`：定义独立协议版本；服务端处理 OpenGui、FlagAction、Style、Gallery、ImageRequest、UploadChunk；同步 `FlagSnapshot`/`Result`。图片上传只在完整接收并验证后写入，按每玩家速率/字节和全局内存预算限额。
 - `logic/FlagSavedData`、`FlagRecord`、`FlagService`：存档记录以 UUID 和唯一小写名称索引，保存维度、特殊杆、激活实体关系、运动与图片/transform；`removeAll` 处理同一拆除范围内所有绑定。客户端从不直接改实体字段。
@@ -32,13 +32,14 @@
 
 ## 状态与同步约定
 
-- 默认旗面位置：绑定特殊杆世界坐标 `(x+0.5, y+2.0, z+0.5)`，高固定 1.5；无图占位宽 1.0，有图时宽 `1.5 * (imageWidth/imageHeight)`（方图宽 1.5），以中心缩放/旋转。偏移以世界轴格数叠加，先偏移再加缩放/旋转。
+- 默认旗面位置：绑定特殊杆世界坐标 `(x+0.5, y+2.0, z+0.5)`，高固定 1.5；无图占位宽 1.0，有图时宽 `1.5 * (imageWidth/imageHeight)`（方图宽 1.5）。r09 以杆顶挂点为局部原点，旗布向放置者右手侧局部 +X 展开、向下 −Y 悬挂；旋转、等比缩放、±Z 对称都在该局部空间，世界偏移在该空间外沿世界轴相加。
 - 无图时字段仍保留，方便先摆姿态再上传或清图仅清图；`/flag reset` 只复位移动基准并停止，不清图和变换。
 - 状态是服务端权威快照：每次操作或刷新返回规范化后的变换、状态与原因。GUI 将原因码本地化显示；命令只返回 0/1。失败静默是保留的原需求。
 - 新移动替换旧目标并保存 `targetY`、`moveSpeed`、剩余 ticks 等权威字段；客户端按同步的起点、终点、时长与已进行 tick 连续线性采样显示，服务端仍是位置权威。服务器保存/加载时保持正在执行的运动；最终 tick 吸附并停止。
 - 图片成功后变更记录 imageId 并同步实体属性到跟踪者；客户端 viewer 收到同步向服务端发 ImageRequest，再在客户端缓存登记。未请求成功不会显示伪造的服务器 ID。
 - r07：特殊杆拥有四向 `facing`，按玩家放置时的面向取反方向（摇把始终位于放置者右手边）；模型/碰撞及绑定旗面共用该水平基准。朝向写入旗杆记录与旗面 NBT，旧记录缺失时默认 `north`。旗面的世界轴偏移仍按世界轴，图片原始 XY、缩放与用户的 yaw/pitch/roll 相对旗杆基准朝向。
 - r08：所有绘制的旗面在固定变换上叠加柔波，固定 3.8 秒周期、深度主摆约 0.12 局部单位并沿自由边渐强；附加底缘左右约 0.04、提落约 0.055 的轻摆以让正面也能看出布料起伏。波浪顶边保持平直固定，颜色亮度范围约 0.72～1.0。没有新增配置项、网络包或服务端逻辑。
+- r09：局部桅杆系原点在杆顶挂点，`+X` 飞向放置者右手侧、`+Y` 沿杆向上、`+Z` 朝放置时面对核心的玩家；`facing` 存该右手方向。AB 为局部 `x=0,z=0` 的整条竖边，所有高度保持零位移与零斜率；自由布面在主波上叠加小幅度局部 Y/Z 摆动，窄旗按宽度缩小左右摆幅防止布面折返。旋转顺序仍为核心朝向 → 用户 yaw（局部/桅杆 Y 轴）→ pitch → roll → 等比缩放，位移在外层世界轴。对称枚举 `NONE/HORIZONTAL/VERTICAL/BOTH` 仅交换 UV，NaN 默认无效输入回 NONE；`FlagTransform`、记录 NBT、实体同步数据、快照、样式包和快照回传都携带该字段。协议升至 4，存档字段缺失取 NONE。
 
 ## 配置、资源与安全边界
 
@@ -69,6 +70,8 @@
 | r07 `build` / `runServer` | 构建成功，成品 139,457 字节 / 108 条目；专用服务端冒烟 100 tick 正常停服，详见末尾 r07 记录；真实客户端视觉交互未自动验收 |
 | r08 `logicTest` / `build` | **25 tests found / 25 successful / 0 failed**；构建成功，成品 143,941 字节 / 110 条目，详见末尾 r08 记录 |
 | r08 `runServer` | 首次带 `--offline --info` 的尝试停在 Gradle 依赖 transform；去掉这些参数重试后 BUILD SUCCESSFUL in 33s，80 tick 正常停服保存，详见末尾 r08 记录 |
+| r09 `logicTest` / `build` | **30 tests found / 30 successful / 0 failed / 0 skipped**；`mc_gradle build --offline --no-daemon --info` BUILD SUCCESSFUL in 13s；成品 148,407 字节 / 111 条目，详见末尾 r09 记录 |
+| r09 `runServer` | `mc_gradle runServer --no-daemon --console=plain -PsmokeTicks=80` BUILD SUCCESSFUL in 30s；Done (2.418s)，80 tick 后停服并保存三个维度，无模组异常，详见末尾 r09 记录 |
 
 以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
@@ -84,6 +87,7 @@
 
 ## 版本与发布记录
 
+- **0.1.0-r09**：用户实机确认 r08 柔波后要求微调：AB 杆侧整条固定、风由桅杆侧 AB→CD；波形定义在桅杆局部系内，随核心朝向和绕杆 Y 旋转整体转动；旋转/缩放枢轴改到杆顶挂点；新增 GUI 左右/上下镜像、`/flag symmetry` 命令与持久化/同步；修正实体正面随放置方向朝向玩家。协议升至 4，旧存档兼容。详见末尾 r09 记录。
 - **0.1.0-r08**：客户端柔波原型，32×24 细分网格、固定相位/幅值/约 3.8 秒周期；所有显示旗面自动生效，独立于权威升降与用户变换。仅客户端视觉，不改协议（仍为 3）、存档或配置；需 r08 客户端才可见。详见末尾 r08 记录。
 - **0.1.0-r07**：特殊杆按放置方向确定朝向，摇把处于放置者右手；模型、碰撞形状、绑定旗面及用户的旋转随该朝向定位。移动改为每服务端 tick 等距推进，客户端逐帧连续线性采样，网络协议升至 3；两端需同时更换，旧存档默认朝北。
 - **0.1.0-r06**：实机确认 r05 界面与命令修复生效后，进一步修复图库命令的源文件名易用性：`/flag gallery kaz_01 flag_1` 可省略 `.png`；`/flag image flag_1 kaz_01` 可按图库源名称导入并应用，不再要求玩家先查 64 位规范哈希。仍为 OP 专用、仅限库目录 basename、不改动 PNG 校验/内容哈希/网络协议。
@@ -172,3 +176,26 @@
 - **产物**：`build/libs/yutong-flag-0.1.0-r08.jar`，**143,941 字节**，110 个条目，SHA-256 `081E23FDFB230B94A0E75C743937B486FABE1E36BE4D897A9328A17E35C5E087`。实际解包 `META-INF/mods.toml` 的 `version="0.1.0-r08"`、`modId="yutong_flag"`，MANIFEST `Implementation-Version: 0.1.0-r08`；成品包含 `FlagSoftWave.class`、`FlagSoftWave$Sample.class`、`FlagEntityRenderer.class` 及内部类。r01～r08 全部八枚 jar 保留，未执行清理。柔波数学与渲染在最终构建前已编译；最终构建及成品类核对覆盖补强后的版本。
 - **专用服务端冒烟**：首次 `mc_gradle runServer` 带 `--offline --no-daemon --console=plain --info` 及随后直接 wrapper 的同类离线重试，均停在 ForgeGradle 的依赖 instrumentation transform，未运行到服务器 JVM，终止尝试后确认无残留 Java 进程。随后去掉 `--offline --info`，直接执行 `gradlew.bat runServer --no-daemon --console=plain -PsmokeTicks=80` → **BUILD SUCCESSFUL in 33s**，返回 0。`run/logs/latest.log` 实际确认 Forge 47.4.0 / Minecraft 1.20.1，`Done (2.418s)!`，80 tick 后开发处理器自动停服，三个维度保存完成，无模组异常或崩溃；仅有 Forge 自带语言模块缺少 `mods.toml`、原版资源 URL schema、首次开发缓存 `0.1.0-r07 -> 0.1.0-r08` 版本差异等已知提示，最终 jar 的 r08 元数据已单独解包确认。此冒烟只证明专用服务端能加载 r08 并运行/停服，不代表柔波已在客户端肉眼验收。
 - **验收边界**：未由本代理在真实 OpenGL 客户端中查看 r08 的波浪观感、透明图片混叠、四向放置与各种姿态下的效果，也未修改用户的测试客户端。建议替换客户端（服务端同步 r08 更完整）后先用静态旗面观察，再用 `/flag move flag_1 up 12 8` 确认既有匀速升降与布料柔波同时存在；若觉得摆幅过小、晃动过大、速度偏快或想增加形态预设，可据实机反馈继续调固定参数。原型未承诺性能基准；网格开销较 r07 单面增加较多，后续可据实机帧率采样优化。
+
+## r09 固定杆侧柔波、绕杆变换与对称
+
+用户确认 r08 观感后提出收尾要求：按示意图固定紧贴杆的 AB 整条边，让风沿桅杆从 AB 吹向 CD；明确定义桅杆轴，使绕竖杆 Y 旋转及用户变换后动画仍跟随；加入变换对称；旗面实体的初始朝向跟随旗杆核心放置方向，激活时正面朝玩家。本轮仅调整客户端几何/姿态与加一个可选外观属性，不改为动画摇摆整根模型，也不改摇把、升降速度或权威移动计划。
+
+### 实现摘要
+
+- **固定杆侧 AB**：`FlagSoftWave` 不再用上缘作不动边。局部原点为杆轴顶部挂点，`u=0` 的整条系旗边 AB 对所有高度 `s` 与时间都满足 `(x,y,z)=(0,-sH,0)`、法线 `+Z`、亮度 1，零位移且零斜率；随 `u` 增大位移与斜率渐强。局部 +X 是自由飞边方向。
+- **AB→CD 行波**：主波相位 `φ = (2π·cycles/width)·(u·width) + 1.15s − ωt`，负号表示波峰向 +X 传播。主波叠加 14% 次谐波；每点解析求 `P_s × P_u` 归一法线，并按法线与固定前向光做 0.72～1.0 浅明暗。自由布面另有小幅度局部左右/提落，增强正面动态。保留固定约 3.8 秒周期、主摆最大约 0.12 局部单位、32×24 网格与零逐帧几何分配；没有新配置或开关。
+- **数值稳健性**：包络导数在 `u=0` 直接取 0，避免 `0^-0.55` 产生 Infinity/NaN；很窄的旗按宽度缩短横向轻摆，防止摆动比旗布本身还宽而使其折返或让法线朝后。调试中 JUnit 捕获了这两个边界，修正后重跑全部通过。
+- **桅杆轴/初始朝向**：`facing` 为放置时玩家的水平右手方向（特殊杆骨块四向旋转同源）。渲染局部 `+X` 映射到该方向；四种放置面向的旋转为 `EAST→0°、SOUTH→−90°、WEST→180°、NORTH→+90°`。例：玩家面向北（−Z）放核心，右手东（+X）为展开方向，图片正面 +Z 朝南、正对放置侧玩家；玩家面向东放核心，则展开方向南、正面西、正对玩家。初始朝向由核心放置时的状态决定，不由激活者位置重算；激活时写入实体/绑定记录并同步。
+- **统一局部姿态**：去掉围绕旗面中心的补偿平移。世界平移只含实体网络/插值高度、用户世界偏移；随后以挂点为原点接入核心基准旋转、Y yaw、X pitch、Z roll、等比缩放。波顶点先生成在局部系，所以这些旋转作用于完整波形；Y yaw 就是绕桅杆竖轴转动，AB 在水平旋转下保持贴在杆轴上。偏移仍为世界轴，与移动方向一致。
+- **对称**：新增纯枚举 `logic/FlagSymmetry`（NONE/HORIZONTAL/VERTICAL/BOTH，稳定 id），`FlagTransform` 由 7 个浮点分量扩展到 7+对称枚举，旧构造仍可用且默认 NONE。`FlagRecord` NBT、`FlagEntity` 同步数据/NBT、`FlagSnapshot`、`FlagStylePacket` 全链携带；镜像仅把 UV 的 `u` 或 `v` 换成 `1−u/1−v`，布面仍从杆边向右展开、风向和三角形绕序不变，黑边/透明 alpha 不变。
+- **操作入口**：GUI 在预览右侧暂存“左右镜像/上下镜像”开关，随“应用变换”提交，不本地预测世界结果；只读、上传中继续禁用。新增 OP 静默命令 `/flag symmetry <name> <none|horizontal|vertical|both>`，保留其它变换和图片；旧 `/flag style` 继续保留已存对称。`ModNetwork.PROTOCOL` 升为 `"4"`，包顺序新增枚举整数字段；旧存档缺字段按 NONE。
+
+### r09 最终实际验证结果（2026-12-25）
+
+- **单元与逻辑**：重写 `FlagSoftWaveTest` 为 8 项，新增 `FlagSymmetryAndTransformTest` 4 项；`mc_gradle build --offline --no-daemon --info` 的 `logicTest` **30 tests found / 30 successful / 0 failed / 0 skipped**，9 个容器全部成功。自动覆盖 AB 全高度/多宽度/多时刻固定平直全亮、位移由 AB 到 CD 渐强且有界、波峰传播相位、周期复现与帧间连续、有限单位法线与明暗范围、自由边两向轻摆、窄旗防折返、退化输入、对称枚举/未知 id/解析、四组合镜像、变换复制与默认 NONE。
+- **构建排障**：`mc_gradle logicTest --offline --info` 首次等待依赖 transform 后 300 秒超时；其后离线 wrapper 的首轮编译运行到 1 项数学断言失败，修正后一次 wrapper 在编译后停滞，终止仅本任务的进程，将同一已编译测试直接交 JUnit 独立控制台快速复核；最终 `mc_gradle build --offline --no-daemon --info` 完整成功。早先直接 JUnit 实际发现宽 0.05 的法线折返，修正后通过，不能把最终成功写成首次就通过。
+- **最终构建**：`mc_gradle build --offline --no-daemon --info` → **BUILD SUCCESSFUL in 13s**，10 个可执行任务（6 executed、4 up-to-date），编译、资源处理、重混淆、打包与测试全部完成；仅既有 Mojmap/Forge 弃用 API 警告，没有编译错误。
+- **产物**：`build/libs/yutong-flag-0.1.0-r09.jar`，**148,407 字节**，**111** 个条目，SHA-256 `02E264C01A0D1719A808E1EDC427074A7B509FBFC39A1F1AA5B266370A99C6E1`。解包确认 `META-INF/mods.toml` 的 `modId="yutong_flag"`、`version="0.1.0-r09"`、MANIFEST `Implementation-Version: 0.1.0-r09`；中英语言各 77 键且含新镜像文案；`javap` 确认成品 `ModNetwork.PROTOCOL="4"`、`FlagSymmetry` 四值及 id/fromId，`FlagEntityRenderer` 包含新的朝向与姿态调用。`build/libs` 中 r01～r09 九枚 jar 全部保留，没有执行 `clean`。
+- **专用服务端冒烟**：`mc_gradle runServer --no-daemon --console=plain -PsmokeTicks=80` → **BUILD SUCCESSFUL in 30s**，返回 0；Forge 47.4.0 / Java 17.0.8 / Minecraft 1.20.1，`Done (2.418s)!`，开发处理器 80 tick 后自动停服，三个维度全部保存完成，无模组异常或崩溃。Forge 列出已知开发缓存版本 `0.1.0-r08 -> 0.1.0-r09`；实际交付 jar 元数据已单独确认 r09。该冒烟只验证服务端加载/运行/保存，不替代客户端视觉验收。
+- **验收边界**：本代理未操作真实 OpenGL 客户端，尚未肉眼验收 r09 新波形观感、不同 GUI Scale 下预览右侧两枚镜像按钮排布、四向放置时立即可见的正反面、绕杆与镜像实际渲染。逻辑测试证明固定边、传播方向和连续性，不证明用户一定喜欢幅度；若实机摆动不合适可仅调原型参数。自动测试没有模拟真实玩家激活/保存重载后的画面；颜色/光照仅限当前自发光 soft shading。

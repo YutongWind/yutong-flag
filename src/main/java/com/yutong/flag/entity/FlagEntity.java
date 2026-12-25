@@ -3,6 +3,7 @@ package com.yutong.flag.entity;
 import com.yutong.flag.logic.FlagMotion;
 import com.yutong.flag.logic.FlagRecord;
 import com.yutong.flag.logic.FlagTransform;
+import com.yutong.flag.logic.FlagSymmetry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -25,6 +26,7 @@ public class FlagEntity extends Entity {
     private static final EntityDataAccessor<Float> DATA_YAW = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_PITCH = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_ROLL = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DATA_SYMMETRY = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Direction> DATA_FACING = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.DIRECTION);
     private static final EntityDataAccessor<Integer> DATA_ANIMATION_REVISION = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_ANIMATION_MOVING = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.BOOLEAN);
@@ -88,6 +90,7 @@ public class FlagEntity extends Entity {
         this.entityData.set(DATA_OX, t.offsetX()); this.entityData.set(DATA_OY, t.offsetY()); this.entityData.set(DATA_OZ, t.offsetZ());
         this.entityData.set(DATA_SCALE, t.scale()); this.entityData.set(DATA_YAW, t.yaw());
         this.entityData.set(DATA_PITCH, t.pitch()); this.entityData.set(DATA_ROLL, t.roll());
+        this.entityData.set(DATA_SYMMETRY, t.symmetry().id());
     }
 
     public String getImageId() { return this.entityData.get(DATA_IMAGE); }
@@ -98,6 +101,7 @@ public class FlagEntity extends Entity {
     public float getYaw() { return this.entityData.get(DATA_YAW); }
     public float getPitch() { return this.entityData.get(DATA_PITCH); }
     public float getRoll() { return this.entityData.get(DATA_ROLL); }
+    public FlagSymmetry getSymmetry() { return FlagSymmetry.fromId(this.entityData.get(DATA_SYMMETRY)); }
 
     public void startMove(FlagMotion.MovePlan plan) {
         this.animationStartY = this.getY();
@@ -190,6 +194,7 @@ public class FlagEntity extends Entity {
         this.entityData.define(DATA_OX, 0.0F); this.entityData.define(DATA_OY, 0.0F); this.entityData.define(DATA_OZ, 0.0F);
         this.entityData.define(DATA_SCALE, 1.0F); this.entityData.define(DATA_YAW, 0.0F);
         this.entityData.define(DATA_PITCH, 0.0F); this.entityData.define(DATA_ROLL, 0.0F);
+        this.entityData.define(DATA_SYMMETRY, FlagSymmetry.NONE.id());
         this.entityData.define(DATA_FACING, Direction.NORTH);
         this.entityData.define(DATA_ANIMATION_REVISION, 0);
         this.entityData.define(DATA_ANIMATION_MOVING, false);
@@ -217,6 +222,7 @@ public class FlagEntity extends Entity {
         this.entityData.set(DATA_OX, tag.getFloat("offsetX")); this.entityData.set(DATA_OY, tag.getFloat("offsetY")); this.entityData.set(DATA_OZ, tag.getFloat("offsetZ"));
         this.entityData.set(DATA_SCALE, tag.contains("scale") ? tag.getFloat("scale") : 1.0F);
         this.entityData.set(DATA_YAW, tag.getFloat("yaw")); this.entityData.set(DATA_PITCH, tag.getFloat("pitch")); this.entityData.set(DATA_ROLL, tag.getFloat("roll"));
+        this.entityData.set(DATA_SYMMETRY, FlagSymmetry.fromId(tag.getInt("symmetry")).id());
     }
 
     @Override
@@ -229,6 +235,7 @@ public class FlagEntity extends Entity {
         tag.putString("facing", this.getFacing().getName());
         tag.putFloat("offsetX", this.getOffsetX()); tag.putFloat("offsetY", this.getOffsetY()); tag.putFloat("offsetZ", this.getOffsetZ());
         tag.putFloat("scale", this.getScale()); tag.putFloat("yaw", this.getYaw()); tag.putFloat("pitch", this.getPitch()); tag.putFloat("roll", this.getRoll());
+        tag.putInt("symmetry", this.getSymmetry().id());
     }
 
     @Override public boolean hurt(DamageSource source, float amount) { return false; }
@@ -244,10 +251,13 @@ public class FlagEntity extends Entity {
         double ox = Double.isFinite(this.getOffsetX()) ? this.getOffsetX() : 0.0D;
         double oy = Double.isFinite(this.getOffsetY()) ? this.getOffsetY() : 0.0D;
         double oz = Double.isFinite(this.getOffsetZ()) ? this.getOffsetZ() : 0.0D;
-        double halfWidthBeforeScale = 1.5D * 2048.0D / 2.0D;
-        double radius = Math.sqrt(halfWidthBeforeScale * halfWidthBeforeScale + 0.75D * 0.75D) * scale;
+        // r09 cloth is anchored at the mast/top origin instead of centred, and
+        // yaw/pitch/roll pivot there too. A ball around that pivot therefore
+        // covers every rotation; offsets translate the whole ball in world axes.
+        double maxWidthBeforeScale = 1.5D * 2048.0D;
+        double radius = Math.sqrt(maxWidthBeforeScale * maxWidthBeforeScale + 1.5D * 1.5D) * scale;
         double cx = this.getX() + ox;
-        double cy = this.getY() - 0.75D + oy;
+        double cy = this.getY() + oy;
         double cz = this.getZ() + oz;
         return new AABB(cx - radius, cy - radius, cz - radius, cx + radius, cy + radius, cz + radius);
     }

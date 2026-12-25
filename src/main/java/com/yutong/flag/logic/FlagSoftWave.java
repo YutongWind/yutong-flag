@@ -3,12 +3,16 @@ package com.yutong.flag.logic;
 /**
  * Client-side, time-based soft-wave geometry for the flat flag surface.
  *
- * <p>The cloth is only a visual deformation of a flat image: the hoist edge (top)
- * stays fixed, while a regular travelling wave bends the surface out of its XY
- * plane with growing amplitude toward the free bottom edge. Small in-plane
- * sway and lift let the lower cloth ripple visibly even when viewed head-on.
- * A small second harmonic rounds the waveform without turning it into random
- * flutter. Nothing here moves the authoritative entity or changes collision.</p>
+ * <p>The origin is the top of the mast axis. The hoist edge AB lies at local
+ * x=0 and is completely fixed for every height and time. The cloth extends
+ * toward +X; wave amplitude grows toward the right-hand free edge CD and the
+ * phase travels in the same AB -> CD direction. The model is born in the
+ * mast-local frame, so rotating the rendered pose rotates the complete wave
+ * without changing its sampling or the authoritative entity.</p>
+ *
+ * <p>Coordinates returned are mast-local: +X right/fly, +Y up, +Z front.
+ * The normal is the normalized cross product of the actual deformed surface
+ * tangents, including the small in-plane sway and lift.</p>
  */
 public final class FlagSoftWave {
     public static final int COLUMNS = 32;
@@ -19,6 +23,8 @@ public final class FlagSoftWave {
     /** Maximum local depth before the existing user scale is applied. */
     public static final double AMPLITUDE = 0.12D;
     public static final double MIN_SHADE = 0.72D;
+    public static final double MAX_SWAY = 0.04D;
+    public static final double MAX_LIFT = 0.055D;
 
     private static final double TAU = Math.PI * 2.0D;
     private static final double WAVELENGTH = 2.4D;
@@ -30,11 +36,11 @@ public final class FlagSoftWave {
     private static final double SECOND_Y_BEND = 0.8D;
     private static final double SECOND_PHASE = 0.6D;
     // Gentle ripple of the free cloth in its own plane; both vanish at the hoist.
-    private static final double LIFT = 0.055D;
+    private static final double LIFT = MAX_LIFT;
     private static final double LIFT_LAG = 0.55D;
-    private static final double SWAY = 0.04D;
+    private static final double SWAY = MAX_SWAY;
     private static final double SWAY_LAG = 0.9D;
-    // Directional shading expressed relative to a flat, fully lit surface.
+    // Directional shading relative to a flat, fully lit surface with normal +Z.
     private static final double LIGHT_X = 0.62D;
     private static final double LIGHT_Y = 0.38D;
 
@@ -50,8 +56,9 @@ public final class FlagSoftWave {
     }
 
     /**
-     * Samples one surface point. {@code u} runs left (0) to right (1); {@code s}
-     * runs from the fixed top edge (0) to the free bottom edge (1).
+     * Samples one surface point. {@code u} runs from the fixed mast-side hoist
+     * (0) to the free fly edge (1); {@code s} runs from the attached top (0)
+     * to the lower edge (1). At u=0, (x,y,z)=(0,-s*height,0) for all inputs.
      */
     public static Sample sample(double u, double s, double width, double height, double timeSeconds) {
         float[] one = new float[STRIDE];
@@ -60,10 +67,7 @@ public final class FlagSoftWave {
         return new Sample(one[0], one[1], one[2], one[3], one[4], one[5], one[6]);
     }
 
-    /**
-     * Fills a reusable array with a row-major grid, row 0 at the top edge. The
-     * renderer writes these vertices every frame without per-vertex allocation.
-     */
+    /** Fills a reusable row-major grid, row 0 at the top and column 0 at the hoist. */
     public static void fillGrid(double width, double height, double timeSeconds, float[] out) {
         int required = vertexCount() * STRIDE;
         if (out == null || out.length < required) {
@@ -84,54 +88,60 @@ public final class FlagSoftWave {
 
     private static void evaluate(double u, double s, double width, double height, double time,
                                  float[] out, int offset) {
-        double x = (u - 0.5D) * width;
-        double y = height * (0.5D - s);
-
-        // Keep the wavelength in a comfortable range for tiny symbols and very
-        // wide banners alike; the wave therefore never becomes visual noise.
+        double restX = u * width;
         double cycles = clamp(width / WAVELENGTH, MIN_CYCLES, MAX_CYCLES);
-        double k = TAU * cycles / width;
+        double phaseU = TAU * cycles;
+        double phaseRateX = phaseU / width;
         double omega = TAU / PERIOD_SECONDS;
-        double phase = k * x + Y_BEND * s - omega * time;
+        // A minus-omega*t phase is a wave travelling toward +X, from hoist to fly.
+        double phase = phaseRateX * restX + Y_BEND * s - omega * time;
+        double swayPhase = phase + SWAY_LAG;
+        double liftPhase = phase + LIFT_LAG;
         double second = 2.0D * phase + SECOND_Y_BEND * s + SECOND_PHASE;
         double primarySin = Math.sin(phase);
         double primaryCos = Math.cos(phase);
         double secondSin = Math.sin(second);
         double secondCos = Math.cos(second);
+        double swaySin = Math.sin(swayPhase);
+        double swayCos = Math.cos(swayPhase);
+        double liftSin = Math.sin(liftPhase);
+        double liftCos = Math.cos(liftPhase);
 
-        // Power growth keeps both displacement and slope zero at the fastening
-        // line, then lets the lower free cloth move more than the upper cloth.
-        double envelope = Math.pow(s, GROWTH);
-        double envelopeSlope = GROWTH * Math.pow(s, GROWTH - 1.0D);
-        double wave = primarySin + SECOND_HARMONIC * secondSin;
+        // Power growth fixes both displacement and slope at the mast-side hoist.
+        double envelope = Math.pow(u, GROWTH);
+        // d(u^p)/du is zero at the hoist and must not evaluate 0^-0.55 there.
+        double envelopeRate = u <= 0.0D ? 0.0D : GROWTH * Math.pow(u, GROWTH - 1.0D);
         double normalization = AMPLITUDE / (1.0D + SECOND_HARMONIC);
+        double wave = primarySin + SECOND_HARMONIC * secondSin;
+        // A narrow flag needs proportionally less sideways motion: otherwise
+        // the ripple would be wider than the cloth and fold it back over the mast.
+        double swayAmplitude = SWAY * Math.min(1.0D, width / 0.5D);
+
+        double x = restX + swayAmplitude * envelope * swaySin;
+        double y = -s * height + LIFT * envelope * liftCos;
         double z = normalization * envelope * wave;
 
-        double dzDx = normalization * envelope * k
-                * (primaryCos + SECOND_HARMONIC * 2.0D * secondCos);
-        double dzDs = normalization * (envelopeSlope * wave
-                + envelope * (primaryCos * Y_BEND
-                + SECOND_HARMONIC * secondCos * (2.0D * Y_BEND + SECOND_Y_BEND)));
-        // y decreases as s increases, hence the minus sign for dz/dy.
-        double dzDy = -dzDs / height;
+        // Tangents of the parametric surface P(u,s) = (x,y,z).
+        double xU = width + swayAmplitude * (envelopeRate * swaySin + envelope * swayCos * phaseU);
+        double xS = swayAmplitude * envelope * swayCos * Y_BEND;
+        double yU = LIFT * (envelopeRate * liftCos - envelope * liftSin * phaseU);
+        double yS = -height - LIFT * envelope * liftSin * Y_BEND;
+        double zU = normalization * (envelopeRate * wave
+                + envelope * (primaryCos * phaseU + SECOND_HARMONIC * secondCos * 2.0D * phaseU));
+        double zS = normalization * envelope * (primaryCos * Y_BEND
+                + SECOND_HARMONIC * secondCos * (2.0D * Y_BEND + SECOND_Y_BEND));
 
-        // Keep the depth fold as the main motion, but also let the free part
-        // breathe sideways and rise/fall a little. This produces a moving soft
-        // silhouette straight-on instead of shading-only motion on a rectangle.
-        x += SWAY * envelope * Math.sin(phase + SWAY_LAG);
-        y += LIFT * envelope * Math.cos(phase + LIFT_LAG);
-
-        double nx = -dzDx;
-        double ny = -dzDy;
-        double inverseLength = 1.0D / Math.sqrt(nx * nx + ny * ny + 1.0D);
+        // P_s x P_u gives +Z on the flat cloth and follows folds and in-plane bends.
+        double nx = yS * zU - zS * yU;
+        double ny = zS * xU - xS * zU;
+        double nz = xS * yU - yS * xU;
+        double inverseLength = 1.0D / Math.sqrt(nx * nx + ny * ny + nz * nz);
         nx *= inverseLength;
         ny *= inverseLength;
-        double nz = inverseLength;
+        nz *= inverseLength;
 
-        // The texture keeps its original RGBA; folds only modulate brightness.
-        // Flat cloth stays exactly as bright as it was before this prototype.
-        double lit = (1.0D - dzDx * LIGHT_X - dzDy * LIGHT_Y)
-                / Math.sqrt(1.0D + dzDx * dzDx + dzDy * dzDy);
+        // Modulate the original RGBA only subtly. A flat surface stays fully bright.
+        double lit = nx * LIGHT_X + ny * LIGHT_Y + nz;
         double shade = clamp(lit, MIN_SHADE, 1.0D);
 
         out[offset] = (float) x;

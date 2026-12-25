@@ -123,6 +123,12 @@ public final class FlagService {
 
     public static RequestResult applyStyle(ServerPlayer player, BlockPos pos, String imageId, float ox, float oy, float oz,
                                            float scale, float yaw, float pitch, float roll) {
+        return applyStyle(player, pos, imageId, ox, oy, oz, scale, yaw, pitch, roll, FlagSymmetry.NONE);
+    }
+
+    /** GUI/r09 submission: the mirror choice is part of the full appearance transform. */
+    public static RequestResult applyStyle(ServerPlayer player, BlockPos pos, String imageId, float ox, float oy, float oz,
+                                           float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry) {
         if (!validPlayer(player) || pos == null || imageId == null) { return RequestResult.INVALID_PARAMS; }
         if (!rate(player, "style " + pos)) { return RequestResult.RATE_LIMITED; }
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
@@ -139,7 +145,7 @@ public final class FlagService {
         float npitch = FlagTransform.normalizeAngle(pitch, limit);
         float nroll = FlagTransform.normalizeAngle(roll, limit);
         record.setImageId(imageId);
-        record.setTransform(new FlagTransform(ox, oy, oz, scale, nyaw, npitch, nroll));
+        record.setTransform(new FlagTransform(ox, oy, oz, scale, nyaw, npitch, nroll, symmetry));
         data.setDirty();
         syncEntity(level, record);
         return RequestResult.OK;
@@ -148,6 +154,15 @@ public final class FlagService {
     /** Remote free-transform update. The target chunk must be loaded and the sender must be OP. */
     public static RequestResult applyStyleNamed(ServerPlayer player, String name, String imageId, float ox, float oy, float oz,
                                                 float scale, float yaw, float pitch, float roll) {
+        return applyStyleNamed(player, name, imageId, ox, oy, oz, scale, yaw, pitch, roll, null);
+    }
+
+    /**
+     * Remote style update. A null symmetry preserves the saved mirror state so
+     * the older seven-number command shape never silently cancels a mirror.
+     */
+    public static RequestResult applyStyleNamed(ServerPlayer player, String name, String imageId, float ox, float oy, float oz,
+                                                float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry) {
         if (!validPlayer(player) || imageId == null) { return RequestResult.INVALID_PLAYER; }
         if (!rate(player, "named style " + name)) { return RequestResult.RATE_LIMITED; }
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
@@ -158,11 +173,25 @@ public final class FlagService {
         if (!imageId.isEmpty() && !ServerImageLibrary.exists(imageId)) { return RequestResult.IMAGE_INVALID; }
         float limit = (float) FlagConfig.maxRotation();
         FlagRecord record = target.record();
+        FlagSymmetry chosen = symmetry == null ? record.transform().symmetry() : symmetry;
         record.setImageId(imageId);
         record.setTransform(new FlagTransform(ox, oy, oz, scale, FlagTransform.normalizeAngle(yaw, limit),
-                FlagTransform.normalizeAngle(pitch, limit), FlagTransform.normalizeAngle(roll, limit)));
+                FlagTransform.normalizeAngle(pitch, limit), FlagTransform.normalizeAngle(roll, limit), chosen));
         FlagSavedData.get(player.server).setDirty();
         syncEntity(target.level(), record);
+        return RequestResult.OK;
+    }
+
+    /** Change only the left/right and top/bottom mirror flags, keeping every other transform field. */
+    public static RequestResult setSymmetryNamed(ServerPlayer player, String name, FlagSymmetry symmetry) {
+        if (!validPlayer(player) || symmetry == null) { return RequestResult.INVALID_PLAYER; }
+        if (!rate(player, "symmetry " + name)) { return RequestResult.RATE_LIMITED; }
+        if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
+        Target target = resolve(player.server, name);
+        if (target.result() != RequestResult.OK) { return target.result(); }
+        target.record().setTransform(target.record().transform().withSymmetry(symmetry));
+        FlagSavedData.get(player.server).setDirty();
+        syncEntity(target.level(), target.record());
         return RequestResult.OK;
     }
 
@@ -285,7 +314,7 @@ public final class FlagService {
         return new FlagSnapshot(pos, active, entity != null, entity == null ? defaultY : entity.getY(),
                 entity == null ? defaultY : entity.getTargetY(), entity != null && entity.isMoving(), defaultY,
                 allowed, reason, record == null ? "" : record.name(), record == null ? "" : record.imageId(),
-                t.offsetX(), t.offsetY(), t.offsetZ(), t.scale(), t.yaw(), t.pitch(), t.roll());
+                t.offsetX(), t.offsetY(), t.offsetZ(), t.scale(), t.yaw(), t.pitch(), t.roll(), t.symmetry());
     }
 
     public static List<String> galleryIds() { return ServerImageLibrary.listIds(); }

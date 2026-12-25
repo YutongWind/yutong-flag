@@ -8,6 +8,7 @@ import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.logic.FlagAction;
 import com.yutong.flag.logic.FlagSavedData;
 import com.yutong.flag.logic.FlagService;
+import com.yutong.flag.logic.FlagSymmetry;
 import com.yutong.flag.logic.RequestResult;
 import com.yutong.flag.logic.ServerImageLibrary;
 import com.yutong.flag.network.ImageTransferManager;
@@ -26,6 +27,8 @@ public final class FlagCommand {
     private static final SuggestionProvider<CommandSourceStack> NAMES =
             (context, builder) -> SharedSuggestionProvider.suggest(context.getSource().getServer() == null ? java.util.List.<String>of()
                     : FlagSavedData.get(context.getSource().getServer()).names(), builder);
+    private static final SuggestionProvider<CommandSourceStack> SYMMETRIES =
+            (context, builder) -> SharedSuggestionProvider.suggest(new String[]{"none", "horizontal", "vertical", "both"}, builder);
 
     private FlagCommand() { }
 
@@ -60,6 +63,10 @@ public final class FlagCommand {
                 .then(Commands.literal("image")
                         .then(Commands.argument("name", StringArgumentType.word()).suggests(NAMES)
                                 .then(Commands.argument("image", StringArgumentType.word()).executes(FlagCommand::imageNamed))))
+                .then(Commands.literal("symmetry")
+                        .then(Commands.argument("name", StringArgumentType.word()).suggests(NAMES)
+                                .then(Commands.argument("mode", StringArgumentType.word()).suggests(SYMMETRIES)
+                                        .executes(FlagCommand::symmetryNamed))))
                 .then(Commands.literal("gallery")
                         .then(Commands.argument("filename", StringArgumentType.word())
                                 .executes(c -> gallery(c, null))
@@ -144,6 +151,14 @@ public final class FlagCommand {
             ImageTransferManager.broadcastGallery(player.server);
         }
         return FlagService.applyImageNamed(player, target, value) == RequestResult.OK ? 1 : 0;
+    }
+
+    private static int symmetryNamed(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null) { return 0; }
+        FlagSymmetry symmetry = FlagSymmetry.parse(StringArgumentType.getString(context, "mode"));
+        if (symmetry == null) { return 0; }
+        return FlagService.setSymmetryNamed(player, name(context), symmetry) == RequestResult.OK ? 1 : 0;
     }
 
     private static int gallery(CommandContext<CommandSourceStack> context, String flagName) {

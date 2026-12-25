@@ -1,9 +1,27 @@
 package com.yutong.flag.logic;
 
-/** Uniform-scale free transform. Offsets are world blocks; angles are degrees about the image centre. */
+/**
+ * Uniform-scale free transform. Offsets are world blocks; rotations pivot on
+ * the mast's vertical axis at the cloth's top attachment point. Symmetry is a
+ * texture-space mirror and never moves the mast-side hoist edge.
+ */
 public record FlagTransform(float offsetX, float offsetY, float offsetZ, float scale,
-                            float yaw, float pitch, float roll) {
-    public static final FlagTransform IDENTITY = new FlagTransform(0, 0, 0, 1, 0, 0, 0);
+                            float yaw, float pitch, float roll, FlagSymmetry symmetry) {
+    public static final FlagTransform IDENTITY = new FlagTransform(0, 0, 0, 1, 0, 0, 0, FlagSymmetry.NONE);
+
+    public FlagTransform {
+        symmetry = symmetry == null ? FlagSymmetry.NONE : symmetry;
+    }
+
+    /** Source-compatible constructor for saved transforms that predate symmetry. */
+    public FlagTransform(float offsetX, float offsetY, float offsetZ, float scale,
+                         float yaw, float pitch, float roll) {
+        this(offsetX, offsetY, offsetZ, scale, yaw, pitch, roll, FlagSymmetry.NONE);
+    }
+
+    public FlagTransform withSymmetry(FlagSymmetry value) {
+        return new FlagTransform(offsetX, offsetY, offsetZ, scale, yaw, pitch, roll, value);
+    }
 
     public static RequestResult validate(float ox, float oy, float oz, float scale, float yaw, float pitch, float roll) {
         if (!finite(ox) || !finite(oy) || !finite(oz) || !finite(scale) || !finite(yaw) || !finite(pitch) || !finite(roll)) {

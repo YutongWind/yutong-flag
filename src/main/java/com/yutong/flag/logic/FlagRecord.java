@@ -53,6 +53,7 @@ public final class FlagRecord {
         FlagTransform t = this.transform;
         tag.putFloat("offsetX", t.offsetX()); tag.putFloat("offsetY", t.offsetY()); tag.putFloat("offsetZ", t.offsetZ());
         tag.putFloat("scale", t.scale()); tag.putFloat("yaw", t.yaw()); tag.putFloat("pitch", t.pitch()); tag.putFloat("roll", t.roll());
+        tag.putInt("symmetry", t.symmetry().id());
         return tag;
     }
 
@@ -66,7 +67,8 @@ public final class FlagRecord {
         record.setFacing(savedFacing);
         record.transform = new FlagTransform(tag.getFloat("offsetX"), tag.getFloat("offsetY"), tag.getFloat("offsetZ"),
                 tag.contains("scale") ? tag.getFloat("scale") : 1.0F,
-                tag.getFloat("yaw"), tag.getFloat("pitch"), tag.getFloat("roll"));
+                tag.getFloat("yaw"), tag.getFloat("pitch"), tag.getFloat("roll"),
+                FlagSymmetry.fromId(tag.getInt("symmetry")));
         return record;
     }
 }

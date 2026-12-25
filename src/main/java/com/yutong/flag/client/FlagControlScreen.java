@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.yutong.flag.logic.FlagAction;
 import com.yutong.flag.logic.FlagSnapshot;
 import com.yutong.flag.logic.FlagTransform;
+import com.yutong.flag.logic.FlagSymmetry;
 import com.yutong.flag.logic.RequestResult;
 import com.yutong.flag.network.FlagActionRequestPacket;
 import com.yutong.flag.network.FlagStylePacket;
@@ -77,7 +78,11 @@ public class FlagControlScreen extends Screen {
     private Button applyGalleryButton;
     private Button applyTransformButton;
     private Button clearImageButton;
+    private Button mirrorHorizontalButton;
+    private Button mirrorVerticalButton;
     private boolean upSelected = true;
+    private boolean mirrorHorizontal;
+    private boolean mirrorVertical;
 
     private List<String> galleryIds = List.of();
     private int galleryIndex;
@@ -105,6 +110,9 @@ public class FlagControlScreen extends Screen {
         this.polePos = polePos.immutable();
         this.snapshot = snapshot;
         this.lastResult = snapshot.reason();
+        FlagSymmetry symmetry = snapshot.transform().symmetry();
+        this.mirrorHorizontal = symmetry.mirrorsU();
+        this.mirrorVertical = symmetry.mirrorsV();
     }
 
     public boolean matches(BlockPos pos) {
@@ -170,6 +178,17 @@ public class FlagControlScreen extends Screen {
         this.pitchBox = transformBox(rx + 164, y + 226, 70, transform.pitch());
         this.rollBox = transformBox(rx + 246, y + 226, 70, transform.roll());
 
+        // Staged mirror toggles live in the open space right of the preview.
+        // They are submitted with the transform, never applied optimistically.
+        this.mirrorHorizontalButton = addButton(rx + 150, y + 104, 82, 18, "gui.yutong_flag.mirror_h.off", b -> {
+            this.mirrorHorizontal = !this.mirrorHorizontal;
+            this.updateControls();
+        });
+        this.mirrorVerticalButton = addButton(rx + 238, y + 104, 88, 18, "gui.yutong_flag.mirror_v.off", b -> {
+            this.mirrorVertical = !this.mirrorVertical;
+            this.updateControls();
+        });
+
         this.chooseLocalButton = addButton(rx, y + 250, 160, 18, "gui.yutong_flag.choose_local",
                 b -> chooseLocalImage());
         this.uploadButton = addButton(rx + 166, y + 250, 160, 18, "gui.yutong_flag.upload",
@@ -217,6 +236,9 @@ public class FlagControlScreen extends Screen {
         this.yawBox.setValue(Float.toString(transform.yaw()));
         this.pitchBox.setValue(Float.toString(transform.pitch()));
         this.rollBox.setValue(Float.toString(transform.roll()));
+        FlagSymmetry symmetry = transform.symmetry();
+        this.mirrorHorizontal = symmetry.mirrorsU();
+        this.mirrorVertical = symmetry.mirrorsV();
     }
 
     private boolean writable() {
@@ -246,6 +268,12 @@ public class FlagControlScreen extends Screen {
         this.chooseLocalButton.active = writable;
         this.uploadButton.active = writable && this.hasLocalPreview && this.localPngBytes != null;
         this.applyTransformButton.active = writable;
+        this.mirrorHorizontalButton.active = writable;
+        this.mirrorVerticalButton.active = writable;
+        this.mirrorHorizontalButton.setMessage(Component.translatable(this.mirrorHorizontal
+                ? "gui.yutong_flag.mirror_h.on" : "gui.yutong_flag.mirror_h.off"));
+        this.mirrorVerticalButton.setMessage(Component.translatable(this.mirrorVertical
+                ? "gui.yutong_flag.mirror_v.on" : "gui.yutong_flag.mirror_v.off"));
         this.clearImageButton.active = writable && (!this.snapshot.imageId().isEmpty() || this.hasLocalPreview);
         this.applyGalleryButton.active = writable && !this.galleryIds.isEmpty();
         this.galleryButton.active = !this.galleryIds.isEmpty();
@@ -291,7 +319,8 @@ public class FlagControlScreen extends Screen {
             float yaw = Float.parseFloat(this.yawBox.getValue().trim());
             float pitch = Float.parseFloat(this.pitchBox.getValue().trim());
             float roll = Float.parseFloat(this.rollBox.getValue().trim());
-            FlagTransform transform = new FlagTransform(ox, oy, oz, scale, yaw, pitch, roll);
+            FlagTransform transform = new FlagTransform(ox, oy, oz, scale, yaw, pitch, roll,
+                    FlagSymmetry.of(this.mirrorHorizontal, this.mirrorVertical));
             if (!Float.isFinite(ox) || !Float.isFinite(oy) || !Float.isFinite(oz) || !Float.isFinite(scale)
                     || !Float.isFinite(yaw) || !Float.isFinite(pitch) || !Float.isFinite(roll)) {
                 return null;
@@ -336,7 +365,7 @@ public class FlagControlScreen extends Screen {
         this.previewGallery = false;
         ModNetwork.sendStyleToServer(new FlagStylePacket(this.polePos, imageId, transform.offsetX(),
                 transform.offsetY(), transform.offsetZ(), transform.scale(), transform.yaw(),
-                transform.pitch(), transform.roll()));
+                transform.pitch(), transform.roll(), transform.symmetry()));
     }
 
     private void chooseLocalImage() {
@@ -494,6 +523,7 @@ public class FlagControlScreen extends Screen {
         label(graphics, rx + 82, y + 214, "gui.yutong_flag.rotate_y");
         label(graphics, rx + 164, y + 214, "gui.yutong_flag.rotate_x");
         label(graphics, rx + 246, y + 214, "gui.yutong_flag.rotate_z");
+        label(graphics, rx + 150, y + 88, "gui.yutong_flag.symmetry");
         this.renderPreview(graphics, rx, y + 28, 140, 140);
 
         int statusY = y + 324;

@@ -8,17 +8,19 @@ public record FlagSnapshot(
         BlockPos pos, boolean activated, boolean hasEntity, double entityY, double targetY,
         boolean isMoving, double defaultY, boolean allowed, RequestResult reason,
         String name, String imageId, float offsetX, float offsetY, float offsetZ,
-        float scale, float yaw, float pitch, float roll) {
+        float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry) {
 
     public FlagSnapshot {
         pos = pos.immutable();
         reason = reason == null ? RequestResult.INVALID_PARAMS : reason;
         name = name == null ? "" : name;
         imageId = imageId == null ? "" : imageId;
+        symmetry = symmetry == null ? FlagSymmetry.NONE : symmetry;
     }
 
     public FlagTransform transform() {
-        return new FlagTransform(this.offsetX, this.offsetY, this.offsetZ, this.scale, this.yaw, this.pitch, this.roll);
+        return new FlagTransform(this.offsetX, this.offsetY, this.offsetZ, this.scale,
+                this.yaw, this.pitch, this.roll, this.symmetry);
     }
 
     public void write(FriendlyByteBuf buf) {
@@ -35,6 +37,7 @@ public record FlagSnapshot(
         buf.writeUtf(this.imageId, 64);
         buf.writeFloat(this.offsetX); buf.writeFloat(this.offsetY); buf.writeFloat(this.offsetZ);
         buf.writeFloat(this.scale); buf.writeFloat(this.yaw); buf.writeFloat(this.pitch); buf.writeFloat(this.roll);
+        buf.writeVarInt(this.symmetry.id());
     }
 
     public static FlagSnapshot read(FriendlyByteBuf buf) {
@@ -49,7 +52,10 @@ public record FlagSnapshot(
         RequestResult reason = RequestResult.fromId(buf.readVarInt());
         String name = buf.readUtf(32);
         String image = buf.readUtf(64);
+        float ox = buf.readFloat(), oy = buf.readFloat(), oz = buf.readFloat(), scale = buf.readFloat();
+        float yaw = buf.readFloat(), pitch = buf.readFloat(), roll = buf.readFloat();
+        FlagSymmetry symmetry = FlagSymmetry.fromId(buf.readVarInt());
         return new FlagSnapshot(pos, activated, hasEntity, entityY, targetY, moving, defaultY, allowed, reason,
-                name, image, buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat());
+                name, image, ox, oy, oz, scale, yaw, pitch, roll, symmetry);
     }
 }

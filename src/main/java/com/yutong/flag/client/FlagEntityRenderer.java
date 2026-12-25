@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 import com.yutong.flag.YutongFlag;
 import com.yutong.flag.entity.FlagEntity;
 import com.yutong.flag.logic.FlagSoftWave;
+import com.yutong.flag.logic.FlagSymmetry;
 import net.minecraft.core.Direction;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -21,7 +22,10 @@ import org.joml.Matrix4f;
 
 /**
  * Native-alpha flag surface with a free rigid transform and a client-only soft wave.
- * The image remains flat in its own pose; only render-time vertices leave that plane.
+ * Geometry is born in the mast frame: +X flies toward the player's right hand,
+ * +Y is the mast's up axis and +Z faces the player who placed the core. The
+ * origin is the hoist's top attachment on the mast axis. Wave samples are
+ * generated there before the pose is rotated, so the animation turns with it.
  */
 @OnlyIn(Dist.CLIENT)
 public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
@@ -55,25 +59,27 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
 
         // The dispatcher placed us at the entity's network position. Replace only
         // its height with the sub-tick sample of the authoritative motion plan.
+        // Offsets stay in world axes; all rotations pivot at the mast attachment.
         double originY = entity.getPosition(partialTicks).y;
         double renderY = entity.getRenderY(partialTicks);
         poseStack.pushPose();
         poseStack.translate(entity.getOffsetX(), renderY - originY + entity.getOffsetY(), entity.getOffsetZ());
-        // The entity origin is the top fastening point; transform around the quad centre.
-        poseStack.translate(0.0D, -HEIGHT / 2.0D, 0.0D);
-        // Native art faces north. Turn its XY plane with the crank before applying
-        // the player's local yaw/pitch/roll offsets, so all three axes follow facing.
+        // The mast frame is defined from the core's saved horizontal facing.
+        // Apply it first; user rotations and the complete wave are then in this
+        // same frame. Yaw is a rotation about the mast's vertical axis.
         poseStack.mulPose(Axis.YP.rotationDegrees(nativeYawDegrees(entity.getFacing())));
         poseStack.mulPose(Axis.YP.rotationDegrees(entity.getYaw()));
         poseStack.mulPose(Axis.XP.rotationDegrees(entity.getPitch()));
         poseStack.mulPose(Axis.ZP.rotationDegrees(entity.getRoll()));
         poseStack.scale(entity.getScale(), entity.getScale(), entity.getScale());
 
-        // The wave is a visual sampling of the cloth surface only. Its clock is
-        // the interpolated client age, so it stays smooth between server ticks
-        // and never changes the authoritative position used by movement.
+        // The wave is a visual sampling in the same mast-local coordinates.
+        // Its clock is the interpolated client age, smooth between server ticks.
         double waveSeconds = (entity.tickCount + partialTicks) / 20.0D;
         FlagSoftWave.fillGrid(width, HEIGHT, waveSeconds, waveVertices);
+        FlagSymmetry symmetry = entity.getSymmetry();
+        boolean mirrorU = symmetry.mirrorsU();
+        boolean mirrorV = symmetry.mirrorsV();
 
         PoseStack.Pose pose = poseStack.last();
         VertexConsumer vertex = buffers.getBuffer(RenderType.entityTranslucent(texture));
@@ -82,13 +88,13 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
                 // Counter-clockwise from the bottom-left of each cell, matching
                 // the winding of the former single quad.
                 addVertex(vertex, pose, vertexAt(col, row + 1),
-                        uv(col, FlagSoftWave.COLUMNS), uv(row + 1, FlagSoftWave.ROWS));
+                        uv(col, FlagSoftWave.COLUMNS), uv(row + 1, FlagSoftWave.ROWS), mirrorU, mirrorV);
                 addVertex(vertex, pose, vertexAt(col + 1, row + 1),
-                        uv(col + 1, FlagSoftWave.COLUMNS), uv(row + 1, FlagSoftWave.ROWS));
+                        uv(col + 1, FlagSoftWave.COLUMNS), uv(row + 1, FlagSoftWave.ROWS), mirrorU, mirrorV);
                 addVertex(vertex, pose, vertexAt(col + 1, row),
-                        uv(col + 1, FlagSoftWave.COLUMNS), uv(row, FlagSoftWave.ROWS));
+                        uv(col + 1, FlagSoftWave.COLUMNS), uv(row, FlagSoftWave.ROWS), mirrorU, mirrorV);
                 addVertex(vertex, pose, vertexAt(col, row),
-                        uv(col, FlagSoftWave.COLUMNS), uv(row, FlagSoftWave.ROWS));
+                        uv(col, FlagSoftWave.COLUMNS), uv(row, FlagSoftWave.ROWS), mirrorU, mirrorV);
             }
         }
         poseStack.popPose();
@@ -103,22 +109,32 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         return index / (float) subdivisions;
     }
 
-    private void addVertex(VertexConsumer vertex, PoseStack.Pose pose, int at, float u, float v) {
+    private void addVertex(VertexConsumer vertex, PoseStack.Pose pose, int at, float u, float v,
+                           boolean mirrorU, boolean mirrorV) {
         Matrix4f position = pose.pose();
         Matrix3f normal = pose.normal();
         int brightness = Math.round(waveVertices[at + 6] * 255.0F);
+        // Mirror the sampled picture inside the same cloth footprint. The hoist
+        // stays on the mast and the wind still travels from hoist to free edge.
+        u = mirrorU ? 1.0F - u : u;
+        v = mirrorV ? 1.0F - v : v;
         vertex.vertex(position, waveVertices[at], waveVertices[at + 1], waveVertices[at + 2])
                 .color(brightness, brightness, brightness, 255).uv(u, v)
                 .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
                 .normal(normal, waveVertices[at + 3], waveVertices[at + 4], waveVertices[at + 5]).endVertex();
     }
 
-    /** Same clockwise quarter turns as the blockstate model variants (y=0/90/180/270). */
+    /**
+     * Turns the mast-local +X axis onto the saved Facing vector. Facing is the
+     * player's right-hand direction when the core was placed, so +Z (the art's
+     * front) ends up facing toward that player for every placement direction.
+     */
     private static float nativeYawDegrees(Direction facing) {
         return switch (facing) {
-            case EAST -> -90.0F;
-            case SOUTH -> -180.0F;
-            case WEST -> 90.0F;
+            case EAST -> 0.0F;
+            case SOUTH -> -90.0F;
+            case WEST -> 180.0F;
+            case NORTH -> 90.0F;
             default -> 0.0F;
         };
     }
