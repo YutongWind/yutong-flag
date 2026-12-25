@@ -1,0 +1,19 @@
+# Gradle / IDE
+.gradle/
+build/
+out/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+bin/
+
+# Local run directory and generated verification artifacts
+run/
+run-data/
+logs/
+*.log
+
+# Agent working plan (implementation and delivery are documented in README / DEVELOPMENT)
+PLAN.md

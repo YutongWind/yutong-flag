@@ -1,0 +1,157 @@
+package com.yutong.flag.block;
+
+import com.yutong.flag.config.FlagConfig;
+import com.yutong.flag.logic.FlagService;
+import com.yutong.flag.logic.FlagSnapshot;
+import com.yutong.flag.network.OpenControlGuiPacket;
+import com.yutong.flag.network.ModNetwork;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.SimpleWaterloggedBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The only functional pole piece: activated with a nether star, carries a
+ * block entity, spawns a bound flag and opens the read-only/control screen.
+ */
+public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterloggedBlock {
+    public static final BooleanProperty ACTIVATED = BooleanProperty.create("activated");
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
+    private final VoxelShape shape;
+
+    public SpecialFlagBlock(Properties properties, VoxelShape shape) {
+        super(properties);
+        this.shape = shape;
+        this.registerDefaultState(this.stateDefinition.any()
+                .setValue(ACTIVATED, Boolean.FALSE)
+                .setValue(WATERLOGGED, Boolean.FALSE));
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(ACTIVATED, WATERLOGGED);
+    }
+
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        FluidState fluid = context.getLevel().getFluidState(context.getClickedPos());
+        return this.defaultBlockState()
+                .setValue(ACTIVATED, Boolean.FALSE)
+                .setValue(WATERLOGGED, fluid.getType() == Fluids.WATER);
+    }
+
+    @Override
+    public FluidState getFluidState(BlockState state) {
+        return state.getValue(WATERLOGGED)
+                ? Fluids.WATER.getSource(false)
+                : super.getFluidState(state);
+    }
+
+    @Override
+    public boolean canPlaceLiquid(net.minecraft.world.level.BlockGetter level, BlockPos pos, BlockState state,
+                                  Fluid fluid) {
+        return SimpleWaterloggedBlock.super.canPlaceLiquid(level, pos, state, fluid);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public BlockState updateShape(BlockState state, Direction direction, BlockState neighborState,
+                                  LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+        if (state.getValue(WATERLOGGED)) {
+            level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
+        }
+        return super.updateShape(state, direction, neighborState, level, pos, neighborPos);
+    }
+
+    @Override
+    public VoxelShape getShape(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                               CollisionContext context) {
+        return this.shape;
+    }
+
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos,
+                                        CollisionContext context) {
+        return this.shape;
+    }
+
+    @Nullable
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new SpecialFlagBlockEntity(pos, state);
+    }
+
+    @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
+                                 InteractionHand hand, BlockHitResult hit) {
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)
+                || !(level.getBlockEntity(pos) instanceof SpecialFlagBlockEntity pole)) {
+            return InteractionResult.PASS;
+        }
+        ItemStack mainHand = player.getMainHandItem();
+        boolean holdingStar = mainHand.is(Items.NETHER_STAR);
+        if (!pole.isActivated()) {
+            if (holdingStar) {
+                if (!player.getAbilities().instabuild) {
+                    mainHand.shrink(1);
+                }
+                FlagService.activate(serverLevel, pos, pole);
+                return InteractionResult.CONSUME;
+            }
+            // Not activated and not holding a star: at most a read-only GUI.
+            return this.tryOpenGui(serverPlayer, pos) ? InteractionResult.CONSUME : InteractionResult.PASS;
+        }
+        // Active poles never consume another star, spawn another flag, or silently
+        // replace a missing bound flag. The GUI reports the missing entity instead.
+        return this.tryOpenGui(serverPlayer, pos) ? InteractionResult.CONSUME : InteractionResult.PASS;
+    }
+
+    private boolean tryOpenGui(ServerPlayer player, BlockPos pos) {
+        if (!FlagConfig.enableControlGui()) {
+            return false;
+        }
+        if (!FlagService.withinInteractionRange(player, pos)) {
+            FlagService.debug("GUI open at {} rejected: too far", pos);
+            return false;
+        }
+        FlagSnapshot snapshot = FlagService.snapshot(player, pos);
+        ModNetwork.sendOpenGui(player, new OpenControlGuiPacket(pos, snapshot));
+        return true;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+        if (!state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel
+                && level.getBlockEntity(pos) instanceof SpecialFlagBlockEntity pole) {
+            pole.onPoleBroken(serverLevel);
+        }
+        super.onRemove(state, level, pos, newState, isMoving);
+    }
+}

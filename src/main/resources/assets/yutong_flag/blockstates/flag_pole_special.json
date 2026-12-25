@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "activated=false": {
+      "model": "yutong_flag:block/flag_pole_special"
+    },
+    "activated=true": {
+      "model": "yutong_flag:block/flag_pole_special_active"
+    }
+  }
+}

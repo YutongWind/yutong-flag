@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "yutong_flag:flag_base",
+    "yutong_flag:flag_top",
+    "yutong_flag:flag_pole",
+    "yutong_flag:flag_pole_special"
+  ]
+}
