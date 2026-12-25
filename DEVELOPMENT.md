@@ -1,129 +1,128 @@
-# 雨桐的旗帜 · 实现说明与测试记录
+# Yutong's Flag · 开发与验证记录
 
-当前交付版本 **0.1.0-r03** · mod id `yutong_flag` · Minecraft **1.20.1** · **Forge** · Java **17**。
+当前发行版本：**0.1.0-r06**（r04 功能集的实机反馈修复版）。运行说明与用户操作见 [README.md](README.md)，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的最终构建记录及 r05/r06 的变更与验证记录见本文件末尾。
 
-[README](README.md) 面向安装和使用；本文记录实现结构、需求约束如何落地、实际验证了什么以及哪些部分仍需要人工验收。需求依据为 [开发要求文档](开发要求文档.md)。
+## r04 需求对照
 
-## 技术基线
-
-| 项 | 取值 |
+| 用户确认的规则（2026-12-25） | 实现 |
 | --- | --- |
-| 平台 / 版本 | Forge 1.20.1；`mods.toml` 要求 Forge `[47,)`、Minecraft `[1.20.1,1.21)`、Java 17 |
-| 实测 Forge | 47.4.0（开发服务器日志确认加载本模组） |
-| 构建 | ForgeGradle 6.0.54，Gradle Wrapper 8.8，Mojmap 官方映射 |
-| 构建 JDK | JDK 17；`gradle.properties` 中 `org.gradle.java.home=C:/Program Files/Java/jdk-17` |
-| 测试 | JUnit Jupiter 5.10.2；JUnit Platform Console Standalone 1.10.2 随工程放在 `libs/test/`，可离线运行 |
-| 内存 | `org.gradle.jvmargs=-Xmx2G` |
-| 产物 | `build/libs/yutong-flag-0.1.0-r03.jar`，77,752 字节；内嵌 `mods.toml` 与清单均为 `0.1.0-r03` |
+| 提供的是一整根模型，必须拆成四份独立 16px 模型 | 由原始 Blockbench `.bbmodel` 导出 `flag_base`（15 元素）、`flag_pole_special`（8 元素，含绞盘、斜摇把、握柄）、`flag_pole`（1 元素）、`flag_top`（10 元素）；各用自己的方块状态、物品模型与贴图图集 |
+| 结构最少为底座→特殊杆→加高杆（≥1）→顶饰 | `FlagStructure.isValid` 从特殊杆向下查底座，向上连续读取加高杆直到第一个非杆方块；交给纯逻辑 `StructureShape.isValid` 要求 `BASE,SPECIAL,POLE... ,TOP`，至少一个 POLE，任何空气/流体/异种方块映射为 OTHER 并拒绝 |
+| 摇把无动画，激活外观无变化 | 模型动画保持原样、未加入动画；四段只有一个静态模型，没有激活模型/贴图切换 |
+| 激活即自动绑定 | `SpecialFlagBlock.use` 在完整结构与下界之星条件下激活，`FlagService.activate` 创建/查找记录、命名、生成绑定实体；激活后不能重复消耗下界之星，且不自动复活缺失实体 |
+| 保留准星指令，新增按名称远程控制；仅 OP；未加载区块失败 | 保留本地 move/stop/reset/rename 与新增 `move <name>`、`stop/reset/rename old new`、`style`、`image`、`gallery`；`FlagService.resolve` 用保存的维度/坐标、`level.hasChunkAt` 和激活记录验证，不调用 chunk load |
+| 客户端选图预览→上传→全服同图；管理员图库本机导入两者都做 | `FlagControlScreen` 系统 FileDialog 选 PNG、本地预览、16KiB 分块上传；`ImageTransferManager` 服务端汇总/超时/清理后规范化入库；`ServerImageLibrary.importLocal` 只读图库目录内文件名，hash 规范文件广播图库并按 ID 同步 |
+| 保持原图比例、整图、不裁切不拉伸、缩放只改大小 | `ServerImageLibrary.fit` 按最长边等比计算新尺寸；`FlagEntityRenderer` 使用 `1.5 * 宽高比` 的宽度；GUI 以 `min(boxW/w, boxH/h)` 缩放预览；没有 crop/UV 截取或拉伸矩阵 |
+| 仅 PNG，而且需要透明 alpha | magic+ImageIO 格式校验，只接受 PNG；`TYPE_INT_ARGB` 解码、保留 alpha 重编码、测试 0x00/0x80/0xFF 透明级 |
+| 自由变换，服务端配置可调上限 | 三轴世界偏移、统一等比例缩放、yaw/pitch/roll 三维旋转；偏移、缩放、转速/角度范围均由 `FlagConfig` 配置，服务端校验并规范化 |
+| 配置放独立目录，内含主配置和旗帜图片本机库 | COMMON 配置注册路径 `yutong_flag/config.toml`；`FlagConfig.libraryDir()` 为 `<config>/yutong_flag/gallery`；服务器启动 `ServerImageLibrary.ensureGallery()` 创建目录 |
 
-说明：计划阶段参考的是已缓存的 Forge 47.4.x 签名，实际构建/运行使用可用的 47.4.0；没有把未缓存的 47.3.0 作为交付基线。
+> 关于“自由变换”和“保持比例”：r04 允许自由改变位置、大小和三维朝向，但不开放非等比拉伸，以避免与用户同时确认的“不拉伸、等比缩放”冲突。
 
-## 实现说明
+## 代码地图
 
-### 入口、注册与资源
+- `registry/ModBlocks`：四段注册、统一金属属性与体素形状。`FlagStructure` 的体素形状是依据模型包围盒的轴对齐近似，斜肋条/斜摇把的选中与碰撞不是渲染网格的精确逐三角碰撞；选择哪个方块仍由 Minecraft 的体素命中决定。
+- `resources/assets/yutong_flag/models/block/*.json`：直接处理过的四份 Blockbench 导出。保留 faces 的 UV/旋转/原点，父模型为 `minecraft:block/block`，粒子贴图引用各部件图集。`textures/block/` 图集和 `textures/entity/flag_entity.png` 为静态资源。
+- `entity/FlagEntity`：旗面、运动、同步外观；`getBoundingBoxForCulling` 使用覆盖最坏比例与当前 scale/offset 的保守世界 AABB，`shouldRenderAtSqrDistance` 始终为真，避免大图/偏移被视锥或距离错误剔除。服务端不依赖客户端图片像素尺寸。
+- `client/FlagEntityRenderer`：正交投影下按朝向旋转并围绕旗面中心缩放，偏移按世界轴应用；纹理从客户端缓存取得，透明由 PNG alpha 正常混合。渲染不使用运动本身来改外观变换。
+- `client/ClientImageCache`：本地候选用 `DynamicTexture` 预览；服务器规范图片按 ID 下载、注册/替换动态纹理、引用计数与释放；未加载时用动态占位/小图。网络收包切回渲染线程。
+- `network/ModNetwork`、`ImageTransferManager`：定义独立协议版本；服务端处理 OpenGui、FlagAction、Style、Gallery、ImageRequest、UploadChunk；同步 `FlagSnapshot`/`Result`。图片上传只在完整接收并验证后写入，按每玩家速率/字节和全局内存预算限额。
+- `logic/FlagSavedData`、`FlagRecord`、`FlagService`：存档记录以 UUID 和唯一小写名称索引，保存维度、特殊杆、激活实体关系、运动与图片/transform；`removeAll` 处理同一拆除范围内所有绑定。客户端从不直接改实体字段。
+- `logic/FlagConfig`、`config/yutong_flag/config.toml`：配置与库同根。运行时生成的配置在开发目录 `run/config/yutong_flag/`。
 
-- `com.yutong.flag.YutongFlag` 是 `@Mod("yutong_flag")` 主类。四个 DeferredRegister 分别登记方块、物品、方块实体、实体类型；客户端 Screen 与实体渲染器在客户端事件阶段登记，网络包在主类构造时登记。
-- 四个注册名：`flag_base`、`flag_top`、`flag_pole`、`flag_pole_special`。对应 BlockItem、创造模式标签、方块状态/模型、物品模型、16×16 纹理、方块掉落表和 `minecraft:mineable/axe` 标签均在 jar 内。
-- `SpecialFlagBlockEntity` 是唯一有状态方块的方块实体；普通杆身 `PoleBlock` 仅承载形态。特殊杆身状态 `activated=false/true`，并提供含水状态。
-- `FlagEntity` 与渲染器构成一个独立、可保存的悬挂旗面；注册为 `yutong_flag:flag`。旗面纯红、固定朝向北/南向平面、宽 1 格、高 1.5 格，锚点/生成位置为旗杆坐标 `(x + 0.5, y + 2, z + 0.5)`。无碰撞、无重力、不可推、不可伤害。
-- 资源是程序生成的简洁占位美术，生成脚本为 [generate_assets.py](tools/generate_assets.py)。中文/英文语言文件覆盖方块、实体和 GUI 文案。
+## 状态与同步约定
 
-### 方块与方块实体
+- 默认旗面位置：绑定特殊杆世界坐标 `(x+0.5, y+2.0, z+0.5)`，高固定 1.5；无图占位宽 1.0，有图时宽 `1.5 * (imageWidth/imageHeight)`（方图宽 1.5），以中心缩放/旋转。偏移以世界轴格数叠加，先偏移再加缩放/旋转。
+- 无图时字段仍保留，方便先摆姿态再上传或清图仅清图；`/flag reset` 只复位移动基准并停止，不清图和变换。
+- 状态是服务端权威快照：每次操作或刷新返回规范化后的变换、状态与原因。GUI 将原因码本地化显示；命令只返回 0/1。失败静默是保留的原需求。
+- 新移动替换旧目标并记录 elapsed/start/target；服务器保存/加载时保持正在执行的运动；最终 tick 吸附并停止。
+- 图片成功后变更记录 imageId 并同步实体属性到跟踪者；客户端 viewer 收到同步向服务端发 ImageRequest，再在客户端缓存登记。未请求成功不会显示伪造的服务器 ID。
 
-- `SpecialFlagBlock` 处理右键、激活和破坏。
-  - **未激活 + 玩家手持下界之星 + 服务端**：生存模式消耗 1 个，创造模式不消耗；经统一服务入口激活并生成旗帜，不打开 GUI。
-  - **未激活 + 非下界之星**：尝试打开只读 GUI；不改变状态。
-  - **已激活**：持何物都只尝试打开 GUI，不消耗物品、不重复生成实体；即使绑定实体已被 `/kill` 删除，也不会通过再次右键复活。
-  - 右键逻辑在网络同步前以服务端为准，避免客户端本地预测和状态分歧。
-- `SpecialFlagBlockEntity#setActivated` 同时写入方块状态、方块实体 NBT、“已更改”标记并同步客户端；激活后外观通过 blockstate/model 切换。
-- `onRemove` 区分真正拆除与其他移除原因；拆除时移除绑定旗帜。区块卸载/保存读取不应当作拆除。
-- NBT 持久化：方块状态、旗帜实体自身状态和方块实体绑定坐标分开保存；加载后实体按绑定关系恢复，不依赖每 tick 扫描世界。
+## 配置、资源与安全边界
 
-### 旗帜运动与限流（纯 Java）
+- 主配置 17 项：8 项基础运动/权限/调试 + `maxOffset`、`minScale`、`maxScale`、`maxRotationDegrees`、`maxImageUploadBytes`、`maxImageDimension`、`maxImagePixels`、`storedImageMaxDimension`、`maxGalleryImages`（详见 README 表）。
+- 默认上传/源 PNG ≤8 MiB、解码宽高 ≤4096、像素 ≤16,777,216；规范最长边 1024（配置最大 2048）。客户端在选图时先做文件扩展/大小/PNG 头/解码检查以便预览，但服务端独立完整校验且是唯一决定入库/应用的权威。
+- 规范化不放大，只等比缩小；保留原始画布、透明留边、alpha 256 级。保证整图不裁剪不拉伸。库以规范化后字节的 SHA-256 命名，同图去重；规范名之外文件不列为图库可选条目，`/flag gallery` 只接受单个安全基名，检查父目录确为目标库、普通文件、大小、PNG 真格式后入库。
+- 管理员源文件导入后保留原文件；规范文件留在同一 gallery 目录。客户端图库只接收 hash ID 列表，再按 ID 请求读取；不存在任意文件读/外网 URL。
+- 预分配限制常量之外，读取与上传传输有活跃玩家配额、字节预算、分块索引范围/长度/总块数检查、超时清理。服务端不信任客户端给的尺寸、路径、变换、权限或目标状态。
+- 调试日志 `debugLogging` 不记录玩家名/UUID；默认关闭。
 
-`com.yutong.flag.logic` 下的数学与限流不引用 Minecraft/Bukkit 类，可直接 JUnit 测试或以后移植。
+## 自动测试与验证（本轮实际运行）
 
-- `FlagMotion.planMove`：接收当前 Y、有符号位移、秒数；校验有限数、服务端配置范围和距离/时间换算；至少 1 tick，记录方向、每 tick 位移/速度、剩余 tick 和目标 Y。向上/向下、时间长短均使用同一路径，零距离仍保持到计时结束。
-- `FlagMotion.step`：服务端每 tick 推进，保持 X/Z 不变；通常每 tick 移动 `abs(speed) / 20` 格并按方向取符号；最后一个 tick 或到达边界时精确吸附目标并停止，不越过目标。对极小剩余量、超大速度或不一致的存档剩余 tick 均有安全处理。
-- `RequestRateLimiter`：按玩家 UUID 保存最近 1 秒滑动窗口；达到 `maxRequestsPerSecond` 时拒绝新请求；拒绝的请求不计入窗口；恰好满 1 秒的旧记录过期。玩家登出时清理状态，防止长期积累。
+环境：Windows，Gradle Wrapper 8.8，固定 Oracle JDK 17.0.8，Minecraft 1.20.1，Forge 47.4.0（ForgeGradle 6.0.54），Mojmap official。命令均经 `mc_gradle`：
 
-### 服务端统一执行器与动作合约
+| 检查 | 结果 |
+| --- | --- |
+| 首次更新后 `compileJava logicTest` | BUILD SUCCESSFUL；13 个旧 JUnit 测试通过；编译只报 Mojmap 1.20.1 的 ResourceLocation/String 构造及 FML 上下文弃用提示，无错误 |
+| 增加结构文法和图库测试后 `logicTest` | **BUILD SUCCESSFUL；15 tests found / 15 successful / 0 failed** |
+| 结构测试 | 4 段与 5 段（两根加高杆）成立；缺少加高杆、缺少顶饰、顺序错误、POLE 中间空气/异种方块、底座缺失、特殊杆位置错误均拒绝 |
+| 图库测试 | 只列出两个合法 64位小写hex规范 PNG，排序稳定；大写名、非规范短名、源 PNG、`.tmp`、错误后缀、不存在目录均不计入 |
+| PNG 测试 | 透明、半透明、不透明 alpha 保留；错误 magic、超字节/尺寸拒绝；角度归一化 |
+| 运动与限流测试 | 上下计划、终点吸附/无越过、零距离、保存状态异常停止、范围/NaN校验；每玩家滑窗、过期、清理、拒绝不扣费 |
+| 绑定前 `runServer -PsmokeTicks=100`（无 `--offline`） | BUILD SUCCESSFUL；Forge 47.4.0 加载，Done (2.356s)，到 100 tick 由开发冒烟处理器停服并保存；实际生成 `run/config/yutong_flag/config.toml`，Forge 报告首次补全默认键，r04 元数据在 classpath 源集可见 |
+| 首次尝试 `runServer --offline` | 240 秒工具超时，未进入服务器 JVM（未写出新日志）；去掉离线参数重试成功。不是模组运行时异常，保留作为工具/环境注意项 |
+| 四份模型 JSON 静态检查 | 元素数 15/8/1/10，全部有六个面；核心包围盒、旋转角度和原 `.bbmodel` 对照；所有模型引用的贴图路径由构建资源检查 |
+| 最终 `build` 与 jar 内容核对 | 见本文件末尾“最终构建记录”；以那一次成功结果为准 |
 
-`FlagAction`（`MOVE_UP`、`MOVE_DOWN`、`STOP`、`RESET`）、`RequestResult`（结果码）、`FlagSnapshot`（状态快照）、`FlagService` 是命令、GUI、网络、激活共用的边界。运动数学没有散落在 Screen、实体或指令里。
+以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
-一次 GUI 操作或命令动作依次经过：玩家/动作参数检查 → 请求限流（GUI 动作）→ 交互距离 → 所看方块确为特殊旗杆 → 方块实体存在 → 已激活 → 权限等级 → 绑定实体存在 → 动作参数合法 → 执行并生成新快照/结果。
+`runServer` 日志里首次配置的 Forge `Incorrect key ... corrected from null to default` 是首次创建 ForgeConfigSpec 新文件时的正常补全键提示，随后正常启动、运行 tick 与停服，不是启动失败。`yutong_flag (version 0.1.0-r03 -> 0.1.0-r04)` 为 Forge 读取开发运行旧缓存清单版本与 classpath 新资源时的差异提示；最终 jar 用 `mods.toml` 解包检查版本。
 
-- 只读快照不会泄露或允许远端操作；GUI 是否可操作由服务端返回的 `allowed` 决定并附原因，客户端禁用按钮只是体验，**不是安全边界**。
-- `MOVE_UP/DOWN` 从实体当前 Y 加/减请求距离得到新目标，由当前值到新目标计算运动计划；新请求覆盖旧目标、速度与剩余 tick。`STOP` 保留当前 Y，清零速度与剩余时间；`RESET` 将位置恢复到绑定旗杆的默认 Y 并停止。
-- 目标高度仅受单次距离、当前高度、数字有限性和时间配置约束，没有凭空增加文档未要求的世界高度夹取。游戏是否会限制实体 Y 属于 Minecraft 自身行为，未做专门越界实测。
-- 命令与 GUI 的权限、激活、距离、目标校验使用同一服务逻辑；仅限流入口不同：GUI Action 请求经过限流，命令按文档单独权限校验，激活是右键消耗路径。
+### 未自动验证/需要真实客户端手工验收
 
-### 命令、网络与界面
+- 本环境没有完成带真实 OpenGL 窗口的游戏客户端手工验收。因此不声称已肉眼确认四段在光影、Sodium/Embeddium、资源包或不同 GUI Scale 下的外观；逻辑与编译通过不等于像素级视觉效果已验收。
+- FileDialog 原生系统文件框、鼠标键盘输入与鼠标悬浮预览、文本输入在不同 OS 上的实际体验未自动化；本机 Java/OS 正常支持 AWT FileDialog，界面逻辑已编译。
+- 两名真实玩家之间上传/下载的实际带宽、图片缓存内存压力、透明混叠的视觉质量未用客户端压力测试验证。服务端加载和纯逻辑已验证；没有伪造“全流程已实测”的结论。
+- 旋转顺序/绕中心合成与包围盒保护为代码审查及矩阵数学检查；模型在世界中挂旗位置的具体美观程度需游戏内确认。
+- 非等比三轴缩放没有实现，这是遵循“保持比例、缩放只改变大小”的取舍；若未来要求不同比例拉伸，需要先重新确认与不拉伸规则的关系。
 
-- `/flag` 使用 Brigadier 注册；`move` 的两个数字参数采用字符串再解析，因此输入非数字不会在命令树阶段产生额外模组提示。`stop`、`reset` 无多余参数。
-- 目标选择由服务端 `ServerPlayer#pick` 完成，最大 20 格；要求准星命中特殊旗杆。任何失败或参数不合法都返回 0 且不发送模组聊天提示，满足“失败静默”。命令需要配置的操作权限（默认等级 2），并照常受交互距离约束。
-- `ModNetwork` 注册三个包：`OpenFlagGuiPacket`（S2C，打开界面）、`FlagActionPacket`（C2S，携带动作和数值）、`FlagStatePacket`（S2C，携带快照和本次结果）。不传输任意 NBT、物品、客户端位置或指令字符串；不新增自定义数据包以外的复杂协议。
-- C2S Action 只在服务端进入 `FlagService`，回发权威快照；客户端处理器只做显示层同步，不直接写实体。实体状态由服务端每 tick 逻辑驱动，不做每 tick 网络推送。
-- `FlagControlScreen`：显示激活/暂停状态、当前 Y、目标 Y、剩余 tick、最近结果或拒绝原因；默认距离 `5`、时间 `10`；输入框仅允许数字与小数点。未激活/无权限/超出距离时只读，操作按钮禁用并显示原因；刷新只读取最新快照。不保存未提交输入，不将客户端计算当作真实结果。`enableControlGui=false` 时不打开该界面。
+## 版本与发布记录
 
-### 配置与日志
+- **0.1.0-r06**：实机确认 r05 界面与命令修复生效后，进一步修复图库命令的源文件名易用性：`/flag gallery kaz_01 flag_1` 可省略 `.png`；`/flag image flag_1 kaz_01` 可按图库源名称导入并应用，不再要求玩家先查 64 位规范哈希。仍为 OP 专用、仅限库目录 basename、不改动 PNG 校验/内容哈希/网络协议。
+- **0.1.0-r05**：根据用户 2026-12-25 的真实 Forge 客户端截图与日志修复：`/flag gallery <filename> <flagName>` 读错参数名导致命令异常；GUI“向上”/“向下”按钮重合导致文字重叠；空图预览改用明确提示文字，不再把红色旧占位当作用户图片；本地选图后提示还需点击上传。功能、指令名称、网络协议和资源路径未变。
+- **0.1.0-r04**：本文件所述正式拆分模型/塔形/自动绑定/远程OP控制/PNG透明上传与图库/自由变换/独立配置目录。
+- `0.1.0-r03`：r03 原型的运动、只读/控制 GUI、基础占位资产和绑定清理；不含本版图片功能。
+- `0.1.0-r02`：修复激活但实体缺失被误重建的中间构建；历史 `mods.toml` 元数据问题由 r03 修正。
+- `0.1.0-r01`：首次可构建骨架，只保留为历史产物。
 
-COMMON 配置 `FlagConfig` 共八项，详见 [README 配置表](README.md#配置)。服务端从当前 COMMON 配置读取范围与开关，支持 Forge 重载；客户端不得用本地值替代服务端决策。`/reload` 等重载不重建实体，不会使已有旗帜失效。
+## 最终构建记录
 
-`debugLogging` 默认关闭。开启后输出激活/失败、绑定冲突或缺失、限流、破坏清理的诊断；日志字段限于动作、方块坐标、数量/结果与异常类别，不输出玩家名或 UUID。
+以下为 2026-12-25 最终实际执行结果：
 
-### 构建配置注意点
+- **最终构建**：`mc_gradle` 执行 `build --no-daemon --console=plain`，**BUILD SUCCESSFUL in 16s**，10 个任务（7 executed、3 up-to-date），依次完成 `compileJava`、`processResources`、`jar`、`reobfJar`、`compileLogicTest`、`logicTest`、`test`、`build`。只有 2 条编译弃用警告（Mojmap `ResourceLocation(String,String)`、Forge `FMLJavaModLoadingContext.get()` 属旧版本兼容入口，不影响本次 1.20.1/Forge 47.4.0 运行）；没有编译错误或测试失败。
+- **测试**：最终 `logicTest` 为 **15 tests found / 15 successful / 0 failed / 0 skipped**，7 个容器全部成功。
+- **最新服务端冒烟**：最终重新执行 `mc_gradle runServer --no-daemon --console=plain -PsmokeTicks=80`，**BUILD SUCCESSFUL in 27s**。日志确认 Forge 47.4.0 / Java 17.0.8 / Minecraft 1.20.1，`Done (2.402s)!`，80 tick 后冒烟处理器自动停服、世界保存完成，没有服务器异常。
+- **最终库目录**：最新冒烟之后确认 `run/config/yutong_flag/` **实际存在**，包含 `config.toml` 与 `gallery/` 目录，且 `gallery/` 是目录；这是新增启动钩子 `ServerImageLibrary.ensureGallery()` 的实测结果。
+- **最终可安装产物**：`build/libs/yutong-flag-0.1.0-r04.jar`，134,648 字节，SHA-256 `5DDDCCBE1FD004042FFA272C9FCFC8CB120C92315C0FF520CCCD33F0A7A5D74D`。r01/r02/r03 三枚历史 jar 均仍在 `build/libs`，未清理。
+- **最终 jar 解包核对**：107 个条目；`META-INF/mods.toml` 可读且 `version="0.1.0-r04"`、`modId="yutong_flag"`、`forge [47,)`、`minecraft [1.20.1,1.21)`。包含四份独立方块模型、四份物品模型、四份方块状态、四份掉落表、通用银色图集 `textures/block/silver_flagpole.png`、实体贴图、中英文语言、挖掘标签、网络/客户端类；`FlagControlScreen.class` 和新增语言键均实际在 jar 内。
+- **交付边界**：已自动验证编译、逻辑、打包与服务端加载；仍未在真实打开的游戏客户端里手工验收模型视觉、鼠标键盘/原生文件框、透明渲染质量和双玩家同步体验。详见上文“未自动验证/需要真实客户端手工验收”。
 
-- `processResources` 已声明 `inputs.properties(replaceProperties)`。r02 曾出现仅修改版本号时任务被判 UP-TO-DATE，导致清单是 r02 而 `mods.toml` 仍是 r01；r03 修复并实际解包核对两个位置均为 `0.1.0-r03`。
-- `build` 保留 `build/libs` 历史 jar，不清理旧产物。**r01 是早期骨架，r02 是元数据错误的中间构建，请只分发 r03。**
-- PATH 默认 JDK 25 无法驱动 Gradle 8.8，因此工程固定 `org.gradle.java.home`。在其他机器开发时须改成该机器 JDK 17 的合法路径。
-- 本机 ForgeGradle/依赖已缓存。离线可用 `.\gradlew.bat build --offline --no-daemon --console=plain`；首次新环境构建需联网下载 ForgeGradle 元数据及依赖。
+## r05 实机反馈修复记录
 
-## 测试记录
+用户在实际 Forge 47.4.13 测试客户端运行 r04，提供了命令错误面板、控制界面截图和日志路径。只读日志确认 `Command exception: /flag gallery kaz_01 flag_1` → `java.lang.IllegalArgumentException: No such argument 'name' exists on this command` → `FlagCommand.name(FlagCommand.java:71)` ← `lambda$register$11(FlagCommand.java:68)`。根因是 `gallery` 的 `flagName` 参数分支错误调用了读取 `name` 的 helper，异常发生在 `gallery()` 方法体执行之前，因此也没有执行到图片入库。现改为直接读取 `flagName`。同一轮静态核对其余带名分支的实参，均对应已声明参数。
 
-记录日期：2026-12-25，Windows，本轮真实工具输出摘要。以下仅为已验证范围，不等同于游戏内容全量验收。
+界面截图同时显示“向上”“向下”两个按钮位于相同坐标。现把这两个按钮分开排列（左侧 68、68 像素宽，移动按钮在右侧），按钮文字不再重叠。截图里的实心红色预览实为 r03 起沿用的 `flag_entity.png` 空图占位；现修改 GUI 空图片状态为两行文字提示，并在选好本地文件但尚未上传时显示明确提示。世界中的无图默认旗面仍沿用该贴图，未改变渲染逻辑。
 
-| 编号 | 验证 | 命令 / 方法 | 结果 |
-| --- | --- | --- | --- |
-| T1 | 纯逻辑单测 | `.\gradlew.bat logicTest --offline --no-daemon --console=plain` | **通过**：BUILD SUCCESSFUL，12s；10 tests found / 10 successful / 0 failed / 0 skipped / 0 aborted |
-| T2 | 完整构建 + 重新打包 | `.\gradlew.bat build --offline --no-daemon --console=plain` | **通过**：BUILD SUCCESSFUL，19s，退出码 0；编译、资源处理、重混淆、打包均完成 |
-| T3 | jar 内容与版本自检 | `jar xf` 后读取清单与 `mods.toml`；列 jar 条目 | **通过**：r03 jar 存在，77,752 字节；清单 `Implementation-Version: 0.1.0-r03`；`mods.toml version="0.1.0-r03"`、`modId="yutong_flag"`、Forge `[47,)`；主类、特殊旗杆、Screen、旗面纹理、中文语言均在包内 |
-| T4 | 开发专用服务器加载冒烟 | `.\gradlew.bat runServer --offline --no-daemon --console=plain -PsmokeTicks=200` | **通过**：退出码 0；日志 `yutong_flag (version 0.1.0-r01 -> 0.1.0-r03)`；2.275s 达到 `Done`；安排 200 tick 停止并实际完成，保存 Overworld/Nether/End 后 BUILD SUCCESSFUL，33s |
-| T5 | 源码静态审查 | 逐项阅读激活、绑定、方块实体、运动、网络与 GUI 源码 | 通过人工审查；发现并修复“已激活但实体缺失时右键复活”缺陷及 r02 版本元数据陈旧问题。不是自动安全证明 |
+**r05 最终实际验证结果**（2026-12-25）：
 
-T1 的 10 个 JUnit 用例：
+- **构建**：`mc_gradle build --no-daemon --console=plain` → **BUILD SUCCESSFUL in 15s**，完成 `compileJava`、`processResources`、`jar`、`reobfJar`、`logicTest`、`check`、`build`；无编译错误或弃用警告输出。`logicTest` 保持 **15/15 通过，0 失败/跳过**。新增的两处界面修复和参数修复在现有纯 JVM 测试范围之外，未把旧测试计作它们的自动回归。
+- **编译字节码核对**：`javap -c -p` 检查重混淆前的 `FlagCommand.lambda$register$11(CommandContext)`，它先 `ldc "flagName"`，再 `StringArgumentType.getString(context, "flagName")`，随后调用 `gallery(context, String)`；另一分支传 `null`。确认实际执行路径已不再读取 `name`。
+- **产物**：`build/libs/yutong-flag-0.1.0-r05.jar`，**134,783 字节**，107 个条目，SHA-256 `C996993DB93E3F069C9F7939FF3A31B8227ADDFC2350C572265D9298D426E828`。解包读取 `META-INF/mods.toml` 确认 `version="0.1.0-r05"`、`modId="yutong_flag"`；中英文新增的三条 GUI 文案实际在 jar 内。r01–r04 历史产物保留。
+- **服务端冒烟**：r05 第一次 `runServer -PsmokeTicks=80` 经工具 300 秒超时，未写入新服务器日志（与 r04 偶发的 Gradle/工具未启动现象相同）；原命令重试后 **BUILD SUCCESSFUL in 44s**，Forge 47.4.0 / Minecraft 1.20.1 / Java 17.0.8，`Done (2.527s)!`，80 tick 后自动停服保存，无模组异常。开发运行目录内旧存档的 Forge `r04 -> r05` 版本差异提示为开发运行时已知缓存提示，最终 jar 已单独确认 r05 元数据与重混淆类。
+- **仍需实机确认**：r05 的真实客户端界面排布、原生文件框选择本地 PNG、按钮启用和上传后的全服显示未由本环境手工操作；交付 r05 时用户给出的截图来自 r04，需替换 r05 后再实测。测试客户端 `gallery/kaz_01.png` 已确认真实 PNG（2560×1280，246,521 字节，在默认限制内）。这里当时写的 `/flag gallery kaz_01 flag_1` 漏了 r05 实际要求的 `.png` 后缀，已由 r06 兼容并在下文更正；同目录 `kaz_02.jpg` 是 JPEG，设计上不接受。
 
-- `FlagMotionTest`（7）：范围端点允许；正/负方向计划和从当前高度计算；最后 tick 精确抵达并停止；零距离保持到完成；极小/极大位移不越界且安全吸附；不一致的存档剩余 tick 安全停止；越界/非有限数拒绝。
-- `RequestRateLimiterTest`（3）：1 秒窗口滑动及边界过期；限流按玩家隔离且不记录被拒请求；清理与非法参数处理。
+## r06 图库源名称兼容修复记录
 
-T4 的完整输出保存在本地忽略文件 `final-smoke.log`，可看到 Forge 加载模组 r03、开发冒烟计划/停止标记以及正常停服流程。`run/`、日志是开发运行产物，不属于发行包。
+用户在测试客户端运行 r05 后再次提供界面截图与命令：`/flag gallery kaz_01 flag_1` 不再报异常，但界面仍为空；`/flag image flag_1 kaz_01` 无效果，底部显示“服务端结果：图片必须是有效的 PNG”。本环境只读核对如下：
 
-### 未执行的手工/集成验收
+- 测试客户端 `mods/yutong-flag-0.1.0-r05.jar` 与交付 r05 的 SHA-256 完全一致（`C996993D…6E828`），日志确认加载 r05，不再出现此前 `No such argument 'name'`。Forge 自身 `Embeddium-MixinTaintDetector`、更新检查 HTML 等日志来自其他模组，不是本模组命令异常。
+- `logs/latest.log` 与 `logs/debug.log` 只记录到本次旗帜 `activated ... as flag_1`，没有本次命令异常；本模组的命令按原需求静默失败，成功也无聊天回执。客户端图库目录仍只有管理员提供的原始 `kaz_01.png`（246,521 字节），没有规范化哈希产物，说明第一次导入没有写入任何图片。
+- 根因一：r05 的 `ServerImageLibrary.importLocal` 只接受完整 `名称.png`，用户按交付说明输入的源名称 `kaz_01` 无后缀，未匹配就被静默返回 `null`；根因二：`/flag image` 分支只接受 64 位规范哈希或 `clear`，把 `kaz_01` 当哈希查询失败，随后返回 `IMAGE_INVALID`，因此界面底部显示的就是第二次命令的失败原因。不是因为这次 PNG 损坏或超限：用交付构建的 `ServerImageLibrary.normalizePng` 实际处理该文件成功解码为 2560×1280 的有效图像（原文件不透明），输出 57,025 字节规范 RGBA PNG；独立哈希为 `7ba9ad1ebb2fd03ad9391f8e8e757ff485cacd4e317415110f947c07f75f2ea2`（该值仅用于核验此输入与规范化确定性，不是测试客户端已写入的产物）。
+- 修复：`ServerImageLibrary.sourceFilename` 统一接受带/不带 `.png` 的库内 basename（只补扩展名、不改路径允许规则），`importLocal` 复用它；`/flag image <name> <value>` 若值不是 64 位规范 ID，则先核验 OP，再由同一受限 `importLocal` 解析为规范化哈希并广播图库，最后复用统一服务端 `applyImageNamed`；`clear` 忽略大小写。别名解析不在客户端、不绕过 OP/距离外的命名控制规则或上传校验，不改变任何数据格式/协议。README 的导入示例、参数说明和版本引用同步更新。
 
-没有启动真实可控玩家客户端逐项操作，因此下列项目**尚未实机确认**，不得把上面的编译/纯逻辑/专用服务器加载结果视为它们已通过：
+**r06 最终实际验证结果**（2026-12-25）：
 
-- `/flag` 在真实玩家准星、聊天命令树中的 Tab 补全、权限等级变化、静默失败和 20 格射线体验。
-- 生存/创造右键下界之星的实际消耗、未激活只读 GUI、已激活不消耗、权限/距离变化对按钮和伪造请求的实际界面流程。
-- GUI 布局在常见分辨率/高 GUI 缩放下的可读性、输入法/小数输入、关闭重开、刷新与动作结果提示效果。
-- 旗面渲染的朝向、位置、1×1.5 尺寸、纯红纹理、固定平面样式、阴影/遮挡/透明度、与玩家动作的可见同步效果。
-- 特殊旗杆含水/碰撞/活塞/爆炸、`/kill` 后保存重载、区块卸载重载、服务器重启恢复、多旗绑定和极端高度等完整场景。纯逻辑虽覆盖步进边界，不代表对所有这些世界操作都做过集成测试。
-- 客户端网络连接真实远程服务器、多人并发/延迟/丢包下的一致性和限流行为。专用服务器冒烟只证明模组在服务端能加载并运行到正常停服。
-- 自动 GameTest：工程保留开发命名空间等便捷配置，但没有编写或运行完整 GameTest 场景。
-
-建议发布前按以下最小清单实机验收：创造/生存两种模式激活与扣物；非激活只读/已激活重开；无权限伪造动作被拒；上/下/停止/重置/覆盖运动；`/kill` 后保持缺失且重载不复活；拆杆清理旗帜；两玩家同时绑定和刷新；重启恢复；最后验证专用服务器已有世界存档可加载。
-
-## 已知边界与后续
-
-- 运行与构建验证不等于行为全量认证；本交付对文档未要求的功能保持克制，没有图片上传、图式库、红布动画、红石、多旗选择或 Menu 容器。GUI 通过 Screen + 服务端动作包实现。
-- 单个旗杆理论上只应绑定一个旗面。若外部命令/存档使多个实体同时携带同一绑定，服务端选取遍历到的第一个用于操作，调试日志在发现多个时报告冲突数量；没有自动删除其余实体的破坏性修复。
-- `/kill` 的已有要求是“不自动恢复”，这已实现；若管理员希望完全清理同绑定的额外意外实体，需要手动处理。
-- 美术为可替换占位资源；不承诺原版客户端之外的渲染模组视觉兼容性。
-- 源码提供 MIT [LICENSE](LICENSE)。发行文件为最终 jar；运行目录、旧 r01/r02 jar 与日志均不应打进用户安装包。
-
-## 版本变更
-
-- **0.1.0-r03（当前）**：修复已激活缺失实体的自动重建；代码与测试文档完善；声明 ProcessResources 输入，修正版本元数据；最终 10 单测、离线构建、r03 服务端 200 tick 冒烟通过。
-- **0.1.0-r02（勿安装）**：中间构建，行为已含修复但内嵌模组版本错误为 r01；只保留作历史产物。
-- **0.1.0-r01（勿安装）**：初始脚手架/编译骨架产物，功能不完整。
-
-版本遵循 `a.b.c-rNN`；每次调修递增迭代号并同步 [gradle.properties](gradle.properties)、[README](README.md) 与本文。
+- **构建**：`mc_gradle build --offline --no-daemon --console=plain` → **BUILD SUCCESSFUL in 30s**，10 个任务（8 executed、2 up-to-date），完成 `compileJava`、`processResources`、`jar`、`reobfJar`、`compileLogicTest`、`logicTest`、`check`、`build`，退出正常。仅原有两条兼容入口弃用提示，无编译错误。
+- **自动测试**：`16 tests found / 16 successful / 0 failed / 0 skipped`，7 个容器全成功；新增 `gallerySourceNameAcceptsBaseNameOrPngFilename` 覆盖无后缀、带 `.png`、大写后缀归一、中文、两端空白及空/null 输入。其余 15 项运动、限流、透明 PNG 规范化、塔形、规范图库列表回归保持通过。实际 `kaz_01.png` 的规范化通过已用独立 JVM 运行交付构建类验证；原生文件框点击与真实网络收发仍需客户端实测，不把逻辑测试算作其自动验收。
+- **产物**：`build/libs/yutong-flag-0.1.0-r06.jar`，**135,088 字节**，107 个条目，SHA-256 `E607A2B19792292CDD9401B2142D7145C7B64FD3AE5EF1B8970DE5449F74B268`。解包确认 `META-INF/mods.toml` 的 `version="0.1.0-r06"`、`modId="yutong_flag"`，中英语言和命令/图库类存在；`javap -p -c` 确认 `imageNamed` 对非规范引用调用 `importLocal` 再 `applyImageNamed`，`gallery` 同样经 `importLocal`。r01–r05 五枚历史/发行 jar 均保留，新增 r06 为第六枚，未清理。
+- **本机测试客户端未由本代理修改安装**：用户当时仍运行 r05；可直接在 r05 用旧要求 `/flag gallery kaz_01.png flag_1` 验证，或退出游戏替换为 r06 后使用 `/flag gallery kaz_01 flag_1` / `/flag image flag_1 kaz_01`。导入成功后界面由服务端同步自动显示所选旗图片，无需拖拽文件。r06 的实机显示与交互结果待用户反馈。

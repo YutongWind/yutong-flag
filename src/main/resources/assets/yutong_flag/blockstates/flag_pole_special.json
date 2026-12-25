@@ -4,7 +4,7 @@
       "model": "yutong_flag:block/flag_pole_special"
     },
     "activated=true": {
-      "model": "yutong_flag:block/flag_pole_special_active"
+      "model": "yutong_flag:block/flag_pole_special"
     }
   }
 }

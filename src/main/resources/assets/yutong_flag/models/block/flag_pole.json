@@ -1,11 +1,12 @@
 {
   "parent": "minecraft:block/block",
   "textures": {
-    "particle": "yutong_flag:block/pole_basic",
-    "all": "yutong_flag:block/pole_basic"
+    "particle": "yutong_flag:block/silver_flagpole",
+    "0": "yutong_flag:block/silver_flagpole"
   },
   "elements": [
     {
+      "name": "Mast",
       "from": [
         6,
         0,
@@ -16,60 +17,61 @@
         16,
         10
       ],
+      "shade": true,
       "faces": {
         "north": {
-          "texture": "#all",
           "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "south": {
-          "texture": "#all",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+            4,
+            4,
+            5,
+            7.5
+          ],
+          "texture": "#0"
         },
         "east": {
-          "texture": "#all",
           "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+            5,
+            4,
+            6,
+            7.5
+          ],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [
+            6,
+            4,
+            7,
+            7.5
+          ],
+          "texture": "#0"
         },
         "west": {
-          "texture": "#all",
           "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+            7,
+            4,
+            8,
+            7.5
+          ],
+          "texture": "#0"
         },
         "up": {
-          "texture": "#all",
           "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+            2.5,
+            13.5,
+            1.5,
+            12.5
+          ],
+          "texture": "#0"
         },
         "down": {
-          "texture": "#all",
           "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+            2.5,
+            12.5,
+            3.5,
+            13.5
+          ],
+          "texture": "#0"
         }
       }
     }

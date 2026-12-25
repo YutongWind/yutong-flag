@@ -118,6 +118,10 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
         boolean holdingStar = mainHand.is(Items.NETHER_STAR);
         if (!pole.isActivated()) {
             if (holdingStar) {
+                if (!com.yutong.flag.logic.FlagStructure.isValid(serverLevel, pos)) {
+                    FlagService.debug("activation at {} rejected: base -> special -> pole(s) -> top must be contiguous", pos);
+                    return InteractionResult.CONSUME;
+                }
                 if (!player.getAbilities().instabuild) {
                     mainHand.shrink(1);
                 }
@@ -142,6 +146,7 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
         }
         FlagSnapshot snapshot = FlagService.snapshot(player, pos);
         ModNetwork.sendOpenGui(player, new OpenControlGuiPacket(pos, snapshot));
+        FlagService.sendGallery(player);
         return true;
     }
 

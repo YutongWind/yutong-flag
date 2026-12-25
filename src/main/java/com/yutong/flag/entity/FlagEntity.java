@@ -1,28 +1,32 @@
 package com.yutong.flag.entity;
 
 import com.yutong.flag.logic.FlagMotion;
+import com.yutong.flag.logic.FlagRecord;
+import com.yutong.flag.logic.FlagTransform;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 
-/**
- * Persistent, purely visual plane flag. Position is its top hanging point.
- * Only the integrated/dedicated server advances movement; the client receives
- * vanilla entity position updates.
- */
+/** Persistent visual flag. Only the server advances motion; image and transform are entity-synced to clients. */
 public class FlagEntity extends Entity {
-    private int boundX;
-    private int boundY;
-    private int boundZ;
-    private boolean hasBinding;
-    private double targetY;
-    private double moveSpeed;
-    private int moveTicksRemaining;
-    private boolean isMoving;
-    private double defaultY;
+    private static final EntityDataAccessor<String> DATA_IMAGE = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Float> DATA_OX = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_OY = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_OZ = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_SCALE = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_YAW = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_PITCH = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_ROLL = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.FLOAT);
+
+    private int boundX; private int boundY; private int boundZ; private boolean hasBinding;
+    private double targetY; private double moveSpeed; private int moveTicksRemaining; private boolean isMoving; private double defaultY;
 
     public FlagEntity(EntityType<?> type, Level level) {
         super(type, level);
@@ -31,141 +35,119 @@ public class FlagEntity extends Entity {
         this.setInvulnerable(true);
     }
 
-    /** Writes the binding and initial motion fields. Call after positioning. */
     public void bindTo(BlockPos polePos, double initialY) {
-        this.boundX = polePos.getX();
-        this.boundY = polePos.getY();
-        this.boundZ = polePos.getZ();
-        this.hasBinding = true;
-        this.targetY = initialY;
-        this.moveSpeed = 0.0;
-        this.moveTicksRemaining = 0;
-        this.isMoving = false;
-        this.defaultY = initialY;
+        this.boundX = polePos.getX(); this.boundY = polePos.getY(); this.boundZ = polePos.getZ();
+        this.hasBinding = true; this.targetY = initialY; this.moveSpeed = 0.0;
+        this.moveTicksRemaining = 0; this.isMoving = false; this.defaultY = initialY;
     }
 
     public boolean isBoundTo(BlockPos pos) {
-        return this.hasBinding && this.boundX == pos.getX() && this.boundY == pos.getY()
-                && this.boundZ == pos.getZ();
+        return this.hasBinding && this.boundX == pos.getX() && this.boundY == pos.getY() && this.boundZ == pos.getZ();
+    }
+    public double getTargetY() { return this.targetY; }
+    public double getMoveSpeed() { return this.moveSpeed; }
+    public int getMoveTicksRemaining() { return this.moveTicksRemaining; }
+    public boolean isMoving() { return this.isMoving; }
+    public double getDefaultY() { return this.defaultY; }
+
+    /** Server-side application of the saved record to synced appearance data. */
+    public void applyAppearance(FlagRecord record) {
+        FlagTransform t = record.transform();
+        this.entityData.set(DATA_IMAGE, record.imageId());
+        this.setTransform(t);
     }
 
-    public double getTargetY() {
-        return this.targetY;
+    public void setTransform(FlagTransform t) {
+        this.entityData.set(DATA_OX, t.offsetX()); this.entityData.set(DATA_OY, t.offsetY()); this.entityData.set(DATA_OZ, t.offsetZ());
+        this.entityData.set(DATA_SCALE, t.scale()); this.entityData.set(DATA_YAW, t.yaw());
+        this.entityData.set(DATA_PITCH, t.pitch()); this.entityData.set(DATA_ROLL, t.roll());
     }
 
-    public double getMoveSpeed() {
-        return this.moveSpeed;
-    }
+    public String getImageId() { return this.entityData.get(DATA_IMAGE); }
+    public float getOffsetX() { return this.entityData.get(DATA_OX); }
+    public float getOffsetY() { return this.entityData.get(DATA_OY); }
+    public float getOffsetZ() { return this.entityData.get(DATA_OZ); }
+    public float getScale() { return this.entityData.get(DATA_SCALE); }
+    public float getYaw() { return this.entityData.get(DATA_YAW); }
+    public float getPitch() { return this.entityData.get(DATA_PITCH); }
+    public float getRoll() { return this.entityData.get(DATA_ROLL); }
 
-    public int getMoveTicksRemaining() {
-        return this.moveTicksRemaining;
-    }
-
-    public boolean isMoving() {
-        return this.isMoving;
-    }
-
-    public double getDefaultY() {
-        return this.defaultY;
-    }
-
-    /** Applies an already validated move plan. A newer request replaces any old one. */
     public void startMove(FlagMotion.MovePlan plan) {
-        this.targetY = plan.targetY();
-        this.moveSpeed = plan.moveSpeed();
-        this.moveTicksRemaining = plan.totalTicks();
-        this.isMoving = true;
+        this.targetY = plan.targetY(); this.moveSpeed = plan.moveSpeed();
+        this.moveTicksRemaining = plan.totalTicks(); this.isMoving = true;
     }
-
-    public void stopMove() {
-        this.targetY = this.getY();
-        this.moveSpeed = 0.0;
-        this.moveTicksRemaining = 0;
-        this.isMoving = false;
-    }
-
+    public void stopMove() { this.targetY = this.getY(); this.moveSpeed = 0.0; this.moveTicksRemaining = 0; this.isMoving = false; }
     public void resetMove() {
         this.setPos(this.getX(), this.defaultY, this.getZ());
-        this.targetY = this.defaultY;
-        this.moveSpeed = 0.0;
-        this.moveTicksRemaining = 0;
-        this.isMoving = false;
+        this.targetY = this.defaultY; this.moveSpeed = 0.0; this.moveTicksRemaining = 0; this.isMoving = false;
     }
 
     @Override
     public void tick() {
         super.tick();
-        if (this.level().isClientSide || !this.isMoving) {
-            return;
-        }
-        if (this.moveTicksRemaining <= 0) {
-            this.isMoving = false;
-            this.moveSpeed = 0.0;
-            this.moveTicksRemaining = 0;
-            return;
-        }
-        FlagMotion.StepResult step = FlagMotion.step(this.getY(), this.targetY, this.moveSpeed,
-                this.moveTicksRemaining);
+        if (this.level().isClientSide || !this.isMoving) { return; }
+        if (this.moveTicksRemaining <= 0) { this.isMoving = false; this.moveSpeed = 0.0; this.moveTicksRemaining = 0; return; }
+        FlagMotion.StepResult step = FlagMotion.step(this.getY(), this.targetY, this.moveSpeed, this.moveTicksRemaining);
         this.setPos(this.getX(), step.newY(), this.getZ());
         this.moveTicksRemaining = step.remainingTicks();
-        if (!step.moving()) {
-            this.isMoving = false;
-            this.moveSpeed = 0.0;
-        }
+        if (!step.moving()) { this.isMoving = false; this.moveSpeed = 0.0; }
     }
 
     @Override
     protected void defineSynchedData() {
-        // Position, rotation and entity identity use vanilla entity sync.
+        this.entityData.define(DATA_IMAGE, "");
+        this.entityData.define(DATA_OX, 0.0F); this.entityData.define(DATA_OY, 0.0F); this.entityData.define(DATA_OZ, 0.0F);
+        this.entityData.define(DATA_SCALE, 1.0F); this.entityData.define(DATA_YAW, 0.0F);
+        this.entityData.define(DATA_PITCH, 0.0F); this.entityData.define(DATA_ROLL, 0.0F);
     }
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         this.hasBinding = tag.contains("boundX") && tag.contains("boundY") && tag.contains("boundZ");
-        this.boundX = tag.getInt("boundX");
-        this.boundY = tag.getInt("boundY");
-        this.boundZ = tag.getInt("boundZ");
-        this.targetY = tag.getDouble("targetY");
-        this.moveSpeed = tag.getDouble("moveSpeed");
-        this.moveTicksRemaining = tag.getInt("moveTicksRemaining");
-        this.isMoving = tag.getBoolean("isMoving");
+        this.boundX = tag.getInt("boundX"); this.boundY = tag.getInt("boundY"); this.boundZ = tag.getInt("boundZ");
+        this.targetY = tag.getDouble("targetY"); this.moveSpeed = tag.getDouble("moveSpeed");
+        this.moveTicksRemaining = tag.getInt("moveTicksRemaining"); this.isMoving = tag.getBoolean("isMoving");
         this.defaultY = tag.getDouble("defaultY");
+        this.entityData.set(DATA_IMAGE, tag.getString("image"));
+        this.entityData.set(DATA_OX, tag.getFloat("offsetX")); this.entityData.set(DATA_OY, tag.getFloat("offsetY")); this.entityData.set(DATA_OZ, tag.getFloat("offsetZ"));
+        this.entityData.set(DATA_SCALE, tag.contains("scale") ? tag.getFloat("scale") : 1.0F);
+        this.entityData.set(DATA_YAW, tag.getFloat("yaw")); this.entityData.set(DATA_PITCH, tag.getFloat("pitch")); this.entityData.set(DATA_ROLL, tag.getFloat("roll"));
     }
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
-        tag.putInt("boundX", this.boundX);
-        tag.putInt("boundY", this.boundY);
-        tag.putInt("boundZ", this.boundZ);
-        tag.putDouble("targetY", this.targetY);
-        tag.putDouble("moveSpeed", this.moveSpeed);
-        tag.putInt("moveTicksRemaining", this.moveTicksRemaining);
-        tag.putBoolean("isMoving", this.isMoving);
+        tag.putInt("boundX", this.boundX); tag.putInt("boundY", this.boundY); tag.putInt("boundZ", this.boundZ);
+        tag.putDouble("targetY", this.targetY); tag.putDouble("moveSpeed", this.moveSpeed);
+        tag.putInt("moveTicksRemaining", this.moveTicksRemaining); tag.putBoolean("isMoving", this.isMoving);
         tag.putDouble("defaultY", this.defaultY);
+        tag.putString("image", this.getImageId());
+        tag.putFloat("offsetX", this.getOffsetX()); tag.putFloat("offsetY", this.getOffsetY()); tag.putFloat("offsetZ", this.getOffsetZ());
+        tag.putFloat("scale", this.getScale()); tag.putFloat("yaw", this.getYaw()); tag.putFloat("pitch", this.getPitch()); tag.putFloat("roll", this.getRoll());
     }
 
-    @Override
-    public boolean hurt(DamageSource source, float amount) {
-        return false;
+    @Override public boolean hurt(DamageSource source, float amount) { return false; }
+    @Override public boolean isPickable() { return false; }
+    /**
+     * Conservative world-space bounds for frustum culling. The server does not need the
+     * image aspect ratio: the stored long edge is configurable up to 2048 px, so the
+     * widest possible quad is 1.5 * 2048 blocks before scaling.
+     */
+    private AABB visualBounds() {
+        double scale = this.getScale();
+        if (!Double.isFinite(scale) || scale <= 0.0D) { scale = 1.0D; }
+        double ox = Double.isFinite(this.getOffsetX()) ? this.getOffsetX() : 0.0D;
+        double oy = Double.isFinite(this.getOffsetY()) ? this.getOffsetY() : 0.0D;
+        double oz = Double.isFinite(this.getOffsetZ()) ? this.getOffsetZ() : 0.0D;
+        double halfWidthBeforeScale = 1.5D * 2048.0D / 2.0D;
+        double radius = Math.sqrt(halfWidthBeforeScale * halfWidthBeforeScale + 0.75D * 0.75D) * scale;
+        double cx = this.getX() + ox;
+        double cy = this.getY() - 0.75D + oy;
+        double cz = this.getZ() + oz;
+        return new AABB(cx - radius, cy - radius, cz - radius, cx + radius, cy + radius, cz + radius);
     }
 
-    @Override
-    public boolean isPickable() {
-        return false;
-    }
-
-    @Override
-    public boolean shouldRenderAtSqrDistance(double distanceSqr) {
-        return distanceSqr < 64.0 * 64.0;
-    }
-
-    @Override
-    public boolean canBeCollidedWith() {
-        return false;
-    }
-
-    @Override
-    public boolean isPushable() {
-        return false;
-    }
+    @Override public AABB getBoundingBoxForCulling() { return this.visualBounds(); }
+    @Override public boolean shouldRenderAtSqrDistance(double distanceSqr) { return true; }
+    @Override public boolean canBeCollidedWith() { return false; }
+    @Override public boolean isPushable() { return false; }
 }

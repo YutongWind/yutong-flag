@@ -1,109 +1,172 @@
 # Yutong's Flag · 雨桐的旗帜
 
-Minecraft **1.20.1 / Forge** 的极简自定义旗帜模组。当前版本：**0.1.0-r03**，mod id：`yutong_flag`。
+Minecraft **1.20.1 / Forge** 的可定制旗杆与旗面模组。当前版本 **0.1.0-r06**，mod id `yutong_flag`。客户端和服务端都要安装同一个 jar。
 
-完整需求见 [开发要求文档](开发要求文档.md)；实现说明、测试记录和验收核对见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+原始需求见 [开发要求文档](开发要求文档.md)；实现、验证范围与已知边界见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ## 功能
 
-- 新增四个可放置方块：旗杆基底 `flag_base`、旗杆顶端 `flag_top`、普通旗杆杆身 `flag_pole`、特殊旗杆杆身 `flag_pole_special`，都有物品、模型、纹理、掉落表和斧挖掘标签。
-- 特殊旗杆由下界之星激活：生存消耗 1 个，创造不消耗；激活时同时写入方块实体 NBT、切换 `activated` 方块状态和已激活纹理，不打开 GUI。
-- 激活后在旗杆位置 `(x + 0.5, y + 2, z + 0.5)` 生成一个绑定该旗杆的纯红旗帜实体。旗面是固定朝向、宽 1 格、高 1.5 格、向下悬挂的平面，无碰撞、无重力、不可推、不可伤害。
-- `/flag move up|down <距离> <时间>`、`/flag stop`、`/flag reset` 使用准星选取目标，只操作服务端，失败时静默返回 0。
-- 右键特殊旗杆打开初等控制界面：未激活、无权限或距离过远的玩家只能查看服务端快照；有权限且满足距离的玩家可移动、停止、重置和刷新。客户端不预测、不直接修改实体，每次动作都由服务端校验并回发状态。
-- 服务端统一执行器负责权限、距离、目标、激活状态、绑定实体、参数和每玩家限流；支持 8 个可配置项和按需调试日志。
-- 特殊旗杆被破坏时移除绑定实体；旗帜被 `/kill` 移除后不会自动重建。
+- **四段独立模型**：由提供的 64 像素旗杆模型拆成四个 16×16×16 方块，保留原贴图、原色、原几何比例与角度。四段各有物品、掉落表、碰撞/选中形状与模型。
+- **完整塔形才可激活**：从下到上必须连续为 `底座 → 特殊杆 → 加高杆（至少一根，可多根）→ 顶饰`。中间出现空气、水或任何其它方块都不成立；顶饰上方的方块不属于塔身。
+- **激活即自动绑定**：手持下界之星右键结构完整的特殊杆，服务端复查结构后生存消耗一个、创造不消耗；自动创建唯一名称并生成绑定实体。摇把为静态模型，激活前后外观不变。
+- **旗杆运动**：保留准星控制，并新增稳定的旗帜名称用于远程 OP 控制；渲染与运动数据分离。
+- **PNG 旗面**：客户端选图并透明背景预览 → 分块上传 → 服务端验证、保留 alpha、按比例缩放存储 → 全服客户端看到同一张图。服务端图库也支持管理员从本机目录导入。
+- **自由变换**：X/Y/Z 偏移、等比缩放、绕 Y/X/Z 旋转；保持原图比例，整图显示、不裁切、不拉伸。变换只影响旗面，不改变 `/flag move` 的世界方向。
+- **服务端权威**：权限、交互距离、结构、目标区块、数值范围、图库与上传都由服务端校验；界面不预测实体位置。
 
-不包含：图片上传、图式库、布料动画、红石、多旗管理、自定义容器 Menu、每 tick 状态推送。
+## 安装与运行
 
-## 安装
+1. Minecraft **1.20.1**、Forge **47.4.0**（需求 `[47,)`）和 Java **17**。
+2. 把 [构建产物](build/libs/yutong-flag-0.1.0-r06.jar) 复制到**客户端**和**服务端**的 `mods/` 目录，移除该目录里的旧版 `yutong-flag` jar。只装服务端会缺少旗面渲染与选图界面。
+3. 专用服务器需同意 Minecraft EULA。单人游戏内置服务端同样会生成配置与图库。
 
-1. 安装 Minecraft 1.20.1 与 Forge 47.x（构建和验证使用 **47.4.0**）。
-2. 把 [构建产物](build/libs/) 放入客户端和服务端的 `mods/` 目录。当前发行文件是 `yutong-flag-0.1.0-r03.jar`。
-3. 启动游戏或专用服务器。需要 Java 17 运行环境。
+> 构建产物未经真实游戏客户端的手工视觉/交互验收；已完成的自动测试、专用服务器加载冒烟与未覆盖项详见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
-> 当前仅发布源码工程与构建产物；未在真实客户端中完成视觉/交互手工验收，范围见 [测试记录](DEVELOPMENT.md#测试记录)。
+## 搭建与激活
 
-## 使用
+按竖直方向连续摆放：
 
-| 操作 | 效果 |
-| --- | --- |
-| 手持下界之星右键未激活特殊旗杆 | 生存消耗 1 个；激活方块并生成绑定旗帜；不打开 GUI |
-| 空手或非下界之星右键未激活特殊旗杆 | 只读 GUI，显示“未激活” |
-| 右键已激活特殊旗杆 | 不消耗物品、不重复生成、不复活缺失实体；在交互距离内打开 GUI |
-| 无权限玩家右键 | 可查看只读状态；操作按钮禁用，伪造请求也由服务端拒绝 |
-| `/flag move up 5 10` | 从当前 Y 向上 5 格，历时 10 秒（200 tick） |
-| `/flag move down 4.5 15` | 从当前 Y 向下 4.5 格，历时 15 秒 |
-| `/flag move up 0 5` | 原地保持 5 秒后停止 |
-| `/flag stop` | 立即停在当前 Y，清零速度和剩余 tick |
-| `/flag reset` | 立即回到 `defaultY` 并停止 |
-
-- 指令默认需要权限等级 2，玩家必须在交互距离内并用准星指向特殊旗杆（射线最大 20 格）。失败（含非数字参数）不向聊天栏发送模组提示。
-- 移动按 tick 推进；最后 1 tick 精确吸附到目标，不越过目标，不改变 X/Z。新移动请求立即覆盖旧目标、速度和剩余 tick。目标高度不设额外世界边界限制，由移动距离和当前高度决定。
-- GUI 默认距离输入 `5`、时间输入 `10`；输入框只接受数字和小数点，范围最终由服务端校验。界面不会保存未提交输入。
-- 关闭 `enableControlGui` 时，未激活和已激活特殊旗杆右键均不打开 GUI；命令不受影响。
-
-### 配置
-
-Forge 生成 `config/yutong_flag-common.toml`（开发运行时位于 `run/config/`）。支持重载，所有规则以服务端配置为准。
-
-| 键 | 默认值 | 允许范围 | 含义 |
-| --- | --- | --- | --- |
-| `enableControlGui` | `true` | 布尔 | 是否允许通过右键打开 GUI |
-| `requiredPermissionLevel` | `2` | 0–4 | 操作所需 OP 权限等级 |
-| `maxInteractDistance` | `8.0` | 0.5–128.0 | 玩家到特殊旗杆的最大交互距离 |
-| `maxMoveDistance` | `64.0` | 0.0–1024.0 | 单次移动最大距离（格） |
-| `maxMoveTime` | `600.0` | 0.05–3600.0 | 单次移动最大时间（秒） |
-| `minMoveTime` | `0.1` | 0.01–600.0 | 单次移动最小时间（秒） |
-| `maxRequestsPerSecond` | `5` | 1–100 | 每玩家 1 秒滑动窗口内接受的 GUI 请求数 |
-| `debugLogging` | `false` | 布尔 | 输出失败原因、冲突、限流、破坏清理等诊断日志 |
-
-调试日志只包含动作、方块坐标、数量与结果，不包含玩家名称或 UUID。多次绑定冲突时取遍历到的第一个实体并记录数量（开启调试日志时）。
-
-## 开发
-
-要求：**JDK 17**、Gradle Wrapper 8.8、ForgeGradle 6.0.54、官方 Mojmap 1.20.1。本机 PATH 默认 JDK 过新，[gradle.properties](gradle.properties) 已用 `org.gradle.java.home=C:/Program Files/Java/jdk-17` 固定构建 JDK；换机器时按本机 JDK 17 路径调整。首次在线构建需下载 Forge/依赖；依赖缓存后 Windows 可离线构建：
-
-```powershell
-.\gradlew.bat logicTest --offline --no-daemon --console=plain
-.\gradlew.bat build --offline --no-daemon --console=plain
+```text
+顶饰            flag_top            可放置/显示最高段，不与下一段重叠
+加高杆 ≥1       flag_pole           可叠放多根，每根一格
+特殊杆          flag_pole_special   带绞盘与静态摇把
+底座            flag_base
 ```
 
-- `logicTest`：不启动 Minecraft，使用随工程提供的 JUnit Platform Console Standalone 1.10.2 运行纯逻辑测试。`check` 已依赖它。
-- `build`：编译、处理资源、打包和重混淆。`build/libs` 中旧版本产物保留，不做清理删除；不要用 `clean` 当日常构建。
-- `.\gradlew.bat runClient`：开发客户端，用于手工验收 GUI、激活和渲染。
-- `.\gradlew.bat runServer --offline --no-daemon --console=plain -PsmokeTicks=200`：开发专用服务器，`smokeTicks>0` 时自动在指定服务端 tick 后停止，便于加载冒烟；`0` 为正常运行。
-- `test` 任务被禁用是刻意为之：ForgeGradle 会替换测试运行时依赖，纯逻辑套件改由 `logicTest` 独立运行。
+- 四段各占一个方块、各使用独立模型与物品；模型没有隐藏的整根旗杆。
+- 手持下界之星右键**未激活且结构完整**的特殊杆：生存消耗 1 个下界之星、创造不消耗，自动绑定并生成默认宽 1 格、高 1.5 格的向下悬挂旗面。
+- 手持其它物品右键未激活特殊杆只读查看；已激活后不会再次消耗下界之星或重复生成。
+- 任意结构段被拆除都会解除绑定、释放名称并移除绑定实体。用 `/kill` 移除实体则保留“已激活但实体缺失”状态，不自动复活。
+- 旗面跟随底座上方的特殊杆；标准完整造型总高随加高杆数量变化。
 
-目录结构：
+## 指令
+
+所有指令仅 OP（`requiredPermissionLevel`，默认 2）可执行；失败静默返回 0，不向聊天栏发送模组提示。带 `name` 的形式按名称远程控制，不要求同维度、附近或准星；目标区块未加载直接失败，不强制加载。名称不区分英文大小写，唯一，允许中文、英文、数字、`_`、`-`，最长 32 字符。
+
+| 指令 | 作用 |
+| --- | --- |
+| `/flag move up <距离> <时间>` | 准星指向的旗杆，从当前高度向上移动 |
+| `/flag move down <距离> <时间>` | 向下移动 |
+| `/flag move <name> up <距离> <时间>` | 按名称远程移动 |
+| `/flag move <name> down <距离> <时间>` | 按名称远程移动 |
+| `/flag stop [name]` | 停在当前位置，清速度和剩余 tick |
+| `/flag reset [name]` | 基准高度回到默认 `(特殊杆 y + 2)` 并停止；保留图片与变换 |
+| `/flag rename <newName>` | 重命名准星指向的旗杆 |
+| `/flag rename <oldName> <newName>` | 按名称重命名 |
+| `/flag style <name> <dx> <dy> <dz> <scale> <yaw> <pitch> <roll>` | 设置三轴偏移、等比缩放及旋转角度（度） |
+| `/flag image <name> <imageId\|源名称\|clear>` | 应用图库中规范哈希图片、按本机源名称导入并应用，或清除图片 |
+| `/flag gallery <源名称> [name]` | 把图库目录中的本机 PNG 校验导入并尝试应用到指定旗杆/准星目标；源名称可省略 `.png` 后缀 |
+
+- 准星射线最长 20 格，且仍受 `maxInteractDistance` 与本地交互检查约束；按名控制不受交互距离限制。
+- 一次移动按 tick 推进，最后一 tick 精确吸附，不越过目标。新移动请求覆盖旧目标。范围为 `maxMoveDistance`、`minMoveTime`、`maxMoveTime`。
+- 默认 `defaultY` 为特殊杆位置 `y + 2.0`；上下可移动高度由移动距离与世界边界决定，没有硬编码的升降范围。
+- 旗面保持原图宽高比；偏移以方块为单位、世界轴方向，缩放关于旗面中心，旋转依次为绕 Y（yaw）、X（pitch）、Z（roll），都在偏移位置围绕旗面中心合成。超出角度范围时归一化，其它范围由配置限制。
+
+## 图形界面
+
+右键特殊杆打开（`enableControlGui`）。未激活、无操作权限或距离过远都是只读；无权限玩家无法通过伪造网络包修改。
+
+- 左半部显示名称、激活/实体状态、当前/目标/默认 Y、距离/时间、上/下选择、移动、停止、重置与刷新。
+- 右半部透明棋盘格预览，能看 PNG 的透明区域。预览按比例完整放进框内，不裁切不拉伸。
+- **选择本地 PNG → 上传并应用**（不是把文件拖进游戏窗口）：
+  1. 右键已激活的特殊杆打开这个界面，点击右侧的 **选择本地 PNG**。图片先放到电脑上任意位置，不要放进服务端图库来代替这一步。
+  2. 在系统文件选择框里选中一张 `.png`。成功后右侧显示图片本身的透明背景预览，左下提示“已选择本地图片，点击‘上传并应用’后才会生效”，**上传并应用**按钮变为可点击。
+  3. 点击 **上传并应用**。按钮显示上传百分比；成功后左下显示“操作成功”，原图会按比例显示在预览和所有玩家的旗面上。只选文件不点上传不会发送给服务端。
+  - 无可显示图片时，预览区显示“暂未应用图片”文字，不再用旧版红色占位图冒充已选图片。
+  - 上传按 16 KiB 分块，显示进度。服务端先完整校验再原子入库，成功同步后才算应用；非法/超限/中断不会替换当前已生效图片。
+- **服务端图库**：按钮轮换服务端已导入的规范图片并在预览区显示；**应用图库图片**提交所选 ID 和当前变换。
+- **清除图片**：丢弃尚未上传的本地候选；若服务器已存图，则发送清空图片，保留当前偏移/缩放/旋转。
+- 三轴偏移、缩放、绕 Y/X/Z 旋转输入框可编辑并“应用变换”。输入仅客户端读取，校验以服务端为准；每次同步会回显规范值，界面不保存未提交输入。
+
+## 配置与图库
+
+启动后配置集中在 `config/yutong_flag/`，与旧版根目录下的 `yutong_flag-common.toml` 分开：
+
+```text
+config/yutong_flag/
+  config.toml            主配置（Forge COMMON，服务端为准）
+  gallery/               旗帜 PNG 本地库
+    <sha256>.png         服务端规范化后存储的规范图片（上传或本机导入）
+```
+
+**客户端上传**走游戏内界面，不需要也不允许访问服务器磁盘路径。
+
+**管理员本机导入**：把 PNG 放进 `config/yutong_flag/gallery/`（可以直接放在该目录，文件名仅限字母/数字/下划线/短横线加 `.png`，最长 64 个字符的主名）。由 OP 玩家在游戏内执行 `/flag gallery <源名称> [name]`；该指令需要玩家上下文执行，专用服务器控制台不能直接导入。源名称可带或不带 `.png` 后缀，例如放入 `kaz_01.png` 后以下两种写法均可：
+
+```mcfunction
+/flag gallery kaz_01 flag_1
+/flag gallery kaz_01.png flag_1
+```
+
+导入校验 PNG、按比例规范化、以内容哈希另存；原始源文件保留。只有 64 位小写十六进制的规范 `<sha256>.png` 会出现在客户端图库，`.tmp`、随意命名 PNG 与源文件不会。命令没有任何聊天成功提示是原需求；若参数名写错、文件不存在或校验失败会静默返回 0。导入成功后该旗杆立即应用；其他旗杆可打开 GUI 轮换图库并应用，或用 `/flag image flag_1 kaz_01` 按源名称导入并应用（也可直接填图库目录里规范 `<sha256>.png` 的 64 位哈希文件名，不带 `.png`）。`/flag image flag_1 kaz_01` 中的 `kaz_01` 不是规范 ID，r06 起会自动将它解析为图库内的 `kaz_01.png`；`clear` 清除图片。远程玩家和 OP 均不能指定任意绝对路径或 URL；`.jpg` 等非 PNG 源文件不被接受。
+
+| 配置键 | 默认 | 范围 | 说明 |
+| --- | --- | --- | --- |
+| `enableControlGui` | `true` | 布尔 | 是否允许右键打开 GUI |
+| `requiredPermissionLevel` | `2` | 0–4 | 所有操作、远程指令、图库导入所需 OP 等级 |
+| `maxInteractDistance` | `8.0` | 0.5–128.0 | 本地 GUI 与准星指令交互距离（格） |
+| `maxMoveDistance` | `64.0` | 0–1024 | 单次移动最大距离（格） |
+| `maxMoveTime` | `600.0` | 0.05–3600 | 单次移动最大时间（秒） |
+| `minMoveTime` | `0.1` | 0.01–600 | 单次移动最小时间（秒） |
+| `maxRequestsPerSecond` | `5` | 1–100 | 每玩家每秒滑动窗口请求上限 |
+| `debugLogging` | `false` | 布尔 | 诊断日志；不输出玩家名或 UUID |
+| `maxOffset` | `16.0` | 0–4096 | 每个世界轴绝对偏移上限（格） |
+| `minScale` | `0.05` | 0.001–1.0 | 最小等比缩放 |
+| `maxScale` | `8.0` | 1.0–1024 | 最大等比缩放 |
+| `maxRotationDegrees` | `360.0` | 1–360 | 绝对角度上限；更大的输入归一化到范围内 |
+| `maxImageUploadBytes` | `8388608` | 1024–67108864 | 上传或本机源 PNG 最大字节数（默认 8 MiB） |
+| `maxImageDimension` | `4096` | 16–8192 | 客户端原 PNG 解码后最大宽或高（像素） |
+| `maxImagePixels` | `16777216` | 256–67108864 | 客户端原 PNG 最大总像素数（默认 16M） |
+| `storedImageMaxDimension` | `1024` | 16–2048 | 规范图最长边；保持比例缩小，不放大 |
+| `maxGalleryImages` | `256` | 1–4096 | 图库规范图片数上限 |
+
+- 仅接受真实 PNG，拒绝伪装后缀、错误魔数、截断/损坏数据、超字节/尺寸/像素限制。
+- 服务端在 `TYPE_INT_ARGB` 上解码，保留 0–255 的完整 alpha，重编码为规范 PNG；透明留边保留，不裁剪、不拉伸、不铺满裁剪。
+- 规范化最长边 1024 只是存储与传输分辨率上限，旗面仍按原图宽高比显示；通过缩放配置改变世界中的大小。
+- 读取接口会限制每玩家读取频率；上传分块在内存中设有期限、数量与字节预算，超时或登出清理，不留下半张图。
+- `debugLogging` 只输出动作/坐标/数量/原因，不含玩家名或 UUID。配置由 Forge 管理，服务端修改后按 Forge 规则重载；客户端上限以服务端同步和校验结果为准。
+
+## 从 r03 升级
+
+- 四个方块的注册名与塔形规则保持；r04 把占位模型替换成拆分后的正式四段模型与原贴图，并新增旗面图片、自由变换、按名称远程控制和图库。
+- 配置迁到 `config/yutong_flag/config.toml`；请把旧 `config/yutong_flag-common.toml` 中自定义过的值手工迁入新文件，旧文件不再生效。
+- 管理员把 PNG 放进图库目录后，由 OP 玩家在游戏内用 `/flag gallery <源名称> [name]`（可省略 `.png`）导入并应用。
+- 建议客户端与服务端同时换用 r04；历史 jar 留在 `build/libs` 仅供参考。
+
+## 构建与目录
+
+需要 JDK 17、Gradle Wrapper 8.8、ForgeGradle 6.0.54、Mojmap 1.20.1。工程固定 `org.gradle.java.home=C:/Program Files/Java/jdk-17`；换机器请改成本机 JDK 17 路径。
+
+```powershell
+.\gradlew.bat logicTest --no-daemon --console=plain
+.\gradlew.bat build --no-daemon --console=plain
+.\gradlew.bat runServer --no-daemon --console=plain -PsmokeTicks=100
+```
+
+- `logicTest`：纯 JVM JUnit 5（不启动 Minecraft），覆盖运动计划、限流、PNG alpha、结构文法、图库规范文件发现。
+- `build`：编译、测试、资源处理、打包与重混淆。日常构建不要用 `clean`，避免删除旧交付 jar。
+- `runServer -PsmokeTicks=N`：开发冒烟运行，N 个服务端 tick 后自动停服；`0` 为常驻。
+- `runClient`：开发客户端，仍需手工验收四段模型实际光影/遮挡、真实鼠标键盘交互及两个真实玩家间的上传/同步体验。
 
 ```text
 src/main/java/com/yutong/flag/
-  YutongFlag.java                 模组入口与注册
-  registry/                       四个方块、物品、方块实体、实体类型
-  block/                          PoleBlock、SpecialFlagBlock、SpecialFlagBlockEntity
-  entity/                         FlagEntity、FlagEntityFactory
-  logic/                          纯运动数学、限流、动作/结果/快照合约、FlagService
-  command/                        FlagCommand
-  network/                        ModNetwork 与三个网络包
-  config/                         FlagConfig（COMMON）
-  event/                          创造标签、命令/生命周期事件、可选开发冒烟
-  client/                         仅客户端的 Screen、实体渲染器、客户端网络处理
-src/main/resources/
-  META-INF/mods.toml、pack.mcmeta、logo.png
-  assets/yutong_flag/             方块状态、模型、纹理、中英文语言
-  data/                           掉落表、斧挖掘标签
-src/test/java/                     FlagMotion / RequestRateLimiter 测试
-libs/test/                         随工程提供的 JUnit 控制台包
-tools/generate_assets.py           生成占位纹理与 logo 的脚本（需要 Python + Pillow）
+  registry/    四段方块、物品、方块实体、实体类型
+  block/       金属外观旗杆方块、特殊杆方块实体
+  entity/      绑定旗帜实体、工厂
+  logic/       运动/结构/变换/限流/图库/保存数据/FlagService
+  command/     Brigadier /flag
+  network/     动作、图片分块上传读取、同步与客户端缓存
+  config/      COMMON 配置与 config/yutong_flag 路径
+  client/      Screen、本地文件选择与预览、实体渲染器
+  event/       生命周期、创造标签、开发冒烟
+src/main/resources/assets/yutong_flag/
+  models/block/  四份独立 16px 方块模型（底座15、特殊杆8、加高杆1、顶饰10个元素）
+  textures/      原始64×64美术贴图拆出的对应部件图集
+  lang/          中文、英文
+src/main/resources/data/yutong_flag/loot_tables/   四段掉落表
+src/main/resources/data/minecraft/tags/blocks/mineable/pickaxe.json
+src/test/java/      JUnit 5 测试
+tools/              从原始模型/图集生成资产的脚本（产物已随工程保存）
 ```
 
-美术资源为程序生成的简洁占位风格：四块木色旗杆部件、特殊旗杆的深灰/金色缺口两种状态、纯红旗面。可直接替换同名 PNG 而不改代码。
-
-## 版本
-
-- `0.1.0-r03`：首个完整交付版本；修复 `processResources` 未声明版本输入导致 jar 内 `mods.toml` 复用 r01 元数据的问题，补充实现与测试文档。**请使用此版本或更新版本。**
-- `0.1.0-r02`：修复“已激活但绑定实体缺失时误重建旗帜”的中间构建；其 `mods.toml` 仍为 r01，仅作历史产物保留，不用于安装。
-- `0.1.0-r01`：首次可构建骨架版本（保留在 `build/libs`，不含 r02 修复）。
-
-版本遵循 `a.b.c-rNN`，每次调修递增 `rNN` 并同步本文件、[DEVELOPMENT.md](DEVELOPMENT.md) 与 Gradle 版本。
+版本遵循 `a.b.c-rNN`。发布记录见 [DEVELOPMENT.md](DEVELOPMENT.md)；旧发行版留在构建目录仅作历史，不用于安装。**r05** 修复了 `/flag gallery` 可选名称参数异常和界面按钮重叠。**r06** 进一步让 `/flag gallery`、`/flag image` 同时接受本机图库的源名称（可省略 `.png`）；当前应使用 **r06** 替换 r05。

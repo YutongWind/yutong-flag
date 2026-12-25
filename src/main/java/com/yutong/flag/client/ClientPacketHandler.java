@@ -3,6 +3,8 @@ package com.yutong.flag.client;
 import com.yutong.flag.logic.FlagSnapshot;
 import com.yutong.flag.logic.RequestResult;
 import com.yutong.flag.network.FlagStateSyncPacket;
+import com.yutong.flag.network.GallerySyncPacket;
+import com.yutong.flag.network.ImageChunkPacket;
 import com.yutong.flag.network.OpenControlGuiPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
@@ -24,5 +26,16 @@ public final class ClientPacketHandler {
         if (minecraft.screen instanceof FlagControlScreen screen && screen.matches(packet.pos())) {
             screen.applyServerSync(packet.snapshot(), packet.lastResult());
         }
+    }
+
+    public static void handleGallery(GallerySyncPacket packet) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof FlagControlScreen screen) {
+            screen.applyGallery(packet.ids());
+        }
+    }
+
+    public static void handleImageChunk(ImageChunkPacket packet) {
+        ClientImageCache.handleChunk(packet);
     }
 }

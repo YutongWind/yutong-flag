@@ -4,103 +4,167 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import com.yutong.flag.block.SpecialFlagBlock;
+import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.logic.FlagAction;
+import com.yutong.flag.logic.FlagSavedData;
 import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.logic.RequestResult;
+import com.yutong.flag.logic.ServerImageLibrary;
+import com.yutong.flag.network.ImageTransferManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-import java.util.Locale;
-
-/**
- * Silent command front end for the very same executor and rules as the GUI.
- * Argument text is parsed defensively so malformed numbers never turn into a
- * Brigadier chat error; every rejected request simply returns 0.
- */
+/** Silent Brigadier front end. Every argument is textual so malformed input never produces a chat parse error. */
 public final class FlagCommand {
     private static final SuggestionProvider<CommandSourceStack> DIRECTIONS =
             (context, builder) -> SharedSuggestionProvider.suggest(new String[]{"up", "down"}, builder);
+    private static final SuggestionProvider<CommandSourceStack> NAMES =
+            (context, builder) -> SharedSuggestionProvider.suggest(context.getSource().getServer() == null ? java.util.List.<String>of()
+                    : FlagSavedData.get(context.getSource().getServer()).names(), builder);
 
-    private FlagCommand() {
-    }
+    private FlagCommand() { }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("flag")
                 .then(Commands.literal("move")
-                        .then(Commands.argument("direction", StringArgumentType.word())
-                                .suggests(DIRECTIONS)
-                                .then(Commands.argument("distance", StringArgumentType.word())
-                                        .then(Commands.argument("duration", StringArgumentType.word())
-                                                .executes(FlagCommand::executeMove)))))
-                .then(Commands.literal("stop").executes(context -> executeSimple(context, FlagAction.STOP)))
-                .then(Commands.literal("reset").executes(context -> executeSimple(context, FlagAction.RESET))));
+                        .then(Commands.literal("up").then(Commands.argument("distance", StringArgumentType.word())
+                                .then(Commands.argument("duration", StringArgumentType.word()).executes(c -> move(c, FlagAction.MOVE_UP, null)))))
+                        .then(Commands.literal("down").then(Commands.argument("distance", StringArgumentType.word())
+                                .then(Commands.argument("duration", StringArgumentType.word()).executes(c -> move(c, FlagAction.MOVE_DOWN, null)))))
+                        .then(Commands.argument("name", StringArgumentType.word()).suggests(NAMES)
+                                .then(Commands.literal("up").then(Commands.argument("distance", StringArgumentType.word())
+                                        .then(Commands.argument("duration", StringArgumentType.word()).executes(c -> move(c, FlagAction.MOVE_UP, name(c))))))
+                                .then(Commands.literal("down").then(Commands.argument("distance", StringArgumentType.word())
+                                        .then(Commands.argument("duration", StringArgumentType.word()).executes(c -> move(c, FlagAction.MOVE_DOWN, name(c))))))))
+                .then(Commands.literal("stop")
+                        .executes(c -> simple(c, FlagAction.STOP, null))
+                        .then(Commands.argument("name", StringArgumentType.word()).suggests(NAMES).executes(c -> simple(c, FlagAction.STOP, name(c)))))
+                .then(Commands.literal("reset")
+                        .executes(c -> simple(c, FlagAction.RESET, null))
+                        .then(Commands.argument("name", StringArgumentType.word()).suggests(NAMES).executes(c -> simple(c, FlagAction.RESET, name(c)))))
+                .then(Commands.literal("rename")
+                        .then(Commands.argument("newName", StringArgumentType.word()).executes(FlagCommand::renameLocal))
+                        .then(Commands.argument("oldName", StringArgumentType.word()).suggests(NAMES)
+                                .then(Commands.argument("newName", StringArgumentType.word()).executes(FlagCommand::renameNamed))))
+                .then(Commands.literal("style")
+                        .then(Commands.argument("name", StringArgumentType.word()).suggests(NAMES)
+                                .then(Commands.argument("offsetX", StringArgumentType.word()).then(Commands.argument("offsetY", StringArgumentType.word())
+                                        .then(Commands.argument("offsetZ", StringArgumentType.word()).then(Commands.argument("scale", StringArgumentType.word())
+                                                .then(Commands.argument("yaw", StringArgumentType.word()).then(Commands.argument("pitch", StringArgumentType.word())
+                                                        .then(Commands.argument("roll", StringArgumentType.word()).executes(FlagCommand::styleNamed))))))))))
+                .then(Commands.literal("image")
+                        .then(Commands.argument("name", StringArgumentType.word()).suggests(NAMES)
+                                .then(Commands.argument("image", StringArgumentType.word()).executes(FlagCommand::imageNamed))))
+                .then(Commands.literal("gallery")
+                        .then(Commands.argument("filename", StringArgumentType.word())
+                                .executes(c -> gallery(c, null))
+                                .then(Commands.argument("flagName", StringArgumentType.word()).suggests(NAMES)
+                                        .executes(c -> gallery(c, StringArgumentType.getString(c, "flagName")))))));
     }
 
-    private static int executeMove(CommandContext<CommandSourceStack> context) {
+    private static String name(CommandContext<CommandSourceStack> context) { return StringArgumentType.getString(context, "name"); }
+    private static double number(CommandContext<CommandSourceStack> context, String key) { return parseFinite(StringArgumentType.getString(context, key)); }
+
+    private static int move(CommandContext<CommandSourceStack> context, FlagAction action, String target) {
         ServerPlayer player = context.getSource().getPlayer();
-        if (player == null) {
-            FlagService.debug("command move rejected: non-player source");
-            return 0;
-        }
-        String direction = StringArgumentType.getString(context, "direction").toLowerCase(Locale.ROOT);
-        FlagAction action;
-        if (direction.equals("up")) {
-            action = FlagAction.MOVE_UP;
-        } else if (direction.equals("down")) {
-            action = FlagAction.MOVE_DOWN;
-        } else {
-            FlagService.debug("command move rejected: invalid direction");
-            return 0;
-        }
-        double distance = parseFinite(StringArgumentType.getString(context, "distance"));
-        double duration = parseFinite(StringArgumentType.getString(context, "duration"));
-        if (Double.isNaN(distance) || Double.isNaN(duration)) {
-            FlagService.debug("command move rejected: invalid numeric argument");
-            return 0;
-        }
-        return run(player, action, distance, duration);
+        if (player == null) { return 0; }
+        double distance = number(context, "distance");
+        double duration = number(context, "duration");
+        if (!Double.isFinite(distance) || !Double.isFinite(duration)) { return 0; }
+        RequestResult result = target == null ? runLocal(player, action, distance, duration)
+                : FlagService.executeNamed(player, target, action, distance, duration);
+        return result == RequestResult.OK ? 1 : 0;
     }
 
-    private static int executeSimple(CommandContext<CommandSourceStack> context, FlagAction action) {
+    private static int simple(CommandContext<CommandSourceStack> context, FlagAction action, String target) {
         ServerPlayer player = context.getSource().getPlayer();
-        if (player == null) {
-            return 0;
-        }
-        return run(player, action, 0.0, 0.0);
+        if (player == null) { return 0; }
+        RequestResult result = target == null ? runLocal(player, action, 0.0, 0.0)
+                : FlagService.executeNamed(player, target, action, 0.0, 0.0);
+        return result == RequestResult.OK ? 1 : 0;
     }
 
-    private static int run(ServerPlayer player, FlagAction action, double distance, double duration) {
+    private static RequestResult runLocal(ServerPlayer player, FlagAction action, double distance, double duration) {
+        BlockPos pos = crosshair(player);
+        if (pos == null) { return RequestResult.WRONG_BLOCK; }
+        return FlagService.execute(player, pos, action, distance, duration);
+    }
+
+    private static BlockPos crosshair(ServerPlayer player) {
         HitResult hit = player.pick(20.0D, 1.0F, false);
-        if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
-            FlagService.debug("command {} rejected: no targeted block", action);
-            return 0;
+        if (hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK) { return blockHit.getBlockPos(); }
+        return null;
+    }
+
+    private static int renameLocal(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null) { return 0; }
+        BlockPos pos = crosshair(player);
+        if (pos == null) { return 0; }
+        return FlagService.renameLocal(player, pos, StringArgumentType.getString(context, "newName")) == RequestResult.OK ? 1 : 0;
+    }
+
+    private static int renameNamed(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null) { return 0; }
+        return FlagService.renameNamed(player, StringArgumentType.getString(context, "oldName"),
+                StringArgumentType.getString(context, "newName")) == RequestResult.OK ? 1 : 0;
+    }
+
+    private static int styleNamed(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null) { return 0; }
+        String target = name(context);
+        float ox = (float) number(context, "offsetX"); float oy = (float) number(context, "offsetY"); float oz = (float) number(context, "offsetZ");
+        float scale = (float) number(context, "scale"); float yaw = (float) number(context, "yaw"); float pitch = (float) number(context, "pitch"); float roll = (float) number(context, "roll");
+        String image = FlagService.imageOf(player, target);
+        if (image == null) { return 0; }
+        return FlagService.applyStyleNamed(player, target, image, ox, oy, oz, scale, yaw, pitch, roll) == RequestResult.OK ? 1 : 0;
+    }
+
+    private static int imageNamed(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null || !player.hasPermissions(FlagConfig.requiredPermissionLevel())) { return 0; }
+        String value = StringArgumentType.getString(context, "image");
+        String target = name(context);
+        if (value.equalsIgnoreCase("clear")) {
+            return FlagService.applyImageNamed(player, target, "") == RequestResult.OK ? 1 : 0;
         }
-        BlockPos pos = blockHit.getBlockPos();
-        if (!(player.serverLevel().getBlockState(pos).getBlock() instanceof SpecialFlagBlock)) {
-            FlagService.debug("command {} rejected: targeted block is not a special flagpole", action);
-            return 0;
+        // A 64-digit id is an already-normalised content address. Anything else is
+        // treated as a basename of a PNG in the private gallery import directory.
+        if (!ServerImageLibrary.ID.matcher(value).matches()) {
+            RequestResult[] reason = {RequestResult.INVALID_PARAMS};
+            value = ServerImageLibrary.importLocal(value, reason);
+            if (value == null) { return 0; }
+            ImageTransferManager.broadcastGallery(player.server);
         }
-        RequestResult result = FlagService.execute(player, pos, action, distance, duration);
-        if (result != RequestResult.OK) {
-            FlagService.debug("command {} rejected with {}", action, result);
-            return 0;
+        return FlagService.applyImageNamed(player, target, value) == RequestResult.OK ? 1 : 0;
+    }
+
+    private static int gallery(CommandContext<CommandSourceStack> context, String flagName) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null || !player.hasPermissions(FlagConfig.requiredPermissionLevel())) { return 0; }
+        RequestResult[] reason = {RequestResult.INVALID_PARAMS};
+        String id = ServerImageLibrary.importLocal(StringArgumentType.getString(context, "filename"), reason);
+        if (id == null) { return 0; }
+        ImageTransferManager.broadcastGallery(player.server);
+        if (flagName != null) {
+            return FlagService.applyImageNamed(player, flagName, id) == RequestResult.OK ? 1 : 0;
         }
-        return 1;
+        BlockPos pos = crosshair(player);
+        if (pos == null) { return 0; }
+        return FlagService.applyImage(player, pos, id) == RequestResult.OK ? 1 : 0;
     }
 
     private static double parseFinite(String text) {
         try {
             double value = Double.parseDouble(text);
             return Double.isFinite(value) ? value : Double.NaN;
-        } catch (NumberFormatException ex) {
-            return Double.NaN;
-        }
+        } catch (NumberFormatException ex) { return Double.NaN; }
     }
 }

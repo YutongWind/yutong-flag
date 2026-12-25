@@ -47,6 +47,10 @@ dependencies {
     testImplementation files('libs/test/junit-platform-console-standalone-1.10.2.jar')
 }
 
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
 test {
     // ForgeGradle replaces the test runtime graph; run the pure-logic suite through JUnit Console instead.
     enabled = false
@@ -55,12 +59,22 @@ test {
 tasks.register('logicTest', JavaExec) {
     group = 'verification'
     description = 'Runs the pure-logic JUnit 5 tests without a Minecraft runtime.'
-    dependsOn testClasses
+    dependsOn 'compileLogicTest'
     classpath = files('libs/test/junit-platform-console-standalone-1.10.2.jar')
     mainClass = 'org.junit.platform.console.ConsoleLauncher'
-    args 'execute', '--class-path', files(sourceSets.test.output, sourceSets.main.output).asPath,
+    args 'execute', '--class-path', files(sourceSets.main.output, layout.buildDirectory.dir('classes/java/logicTest')).asPath,
             '--scan-class-path', '--fail-if-no-tests', '--details', 'tree'
     outputs.upToDateWhen { false }
+}
+
+// Compile pure JUnit tests directly. ForgeGradle's testClasses task resolves its Minecraft test runtime first.
+tasks.register('compileLogicTest', JavaCompile) {
+    dependsOn 'compileJava'
+    source = sourceSets.test.java
+    classpath = sourceSets.main.output + files('libs/test/junit-platform-console-standalone-1.10.2.jar')
+    destinationDirectory = layout.buildDirectory.dir('classes/java/logicTest')
+    options.encoding = 'UTF-8'
+    options.release = 17
 }
 
 tasks.named('check') {
