@@ -53,6 +53,48 @@ class FlagRedstoneAndPanelTest {
     }
 
     @Test
+    void baseReceivesItsOwnNeighboursAndUpwardSignalFromBelow() {
+        assertEquals(15, FlagRedstoneSampling.basePower(0, 15), "dust below must reach the base through its upward output");
+        assertEquals(13, FlagRedstoneSampling.basePower(13, 12), "the stronger of the two input paths wins");
+        assertEquals(9, FlagRedstoneSampling.basePower(9, 8));
+        assertEquals(0, FlagRedstoneSampling.basePower(0, 0));
+        assertEquals(15, FlagRedstoneSampling.basePower(99, 9), "out-of-range readings clamp like vanilla power");
+        assertEquals(0, FlagRedstoneSampling.basePower(-4, -2), "negative readings are not power");
+    }
+
+    @Test
+    void coreAndLinkedBaseShareOneOrInputWithoutDoubleTriggering() {
+        int[] core = {0, 0, 0, 0, 0, 15, 15, 7, 7, 0};
+        int[] base = {0, 15, 15, 7, 7, 15, 15, 0, 0, 0};
+        FlagRedstoneRule rule = new FlagRedstoneRule(
+                new FlagRedstoneRule.Edge(FlagRedstoneAction.MOVE_UP, 3.5D, 1.25D),
+                new FlagRedstoneRule.Edge(FlagRedstoneAction.MOVE_DOWN, 7.0D, 2.5D));
+        int previous = FlagRedstoneSampling.linkedPower(core[0], base[0]);
+        for (int i = 1; i < core.length; i++) {
+            int current = FlagRedstoneSampling.linkedPower(core[i], base[i]);
+            FlagRedstoneAction expected = i == 1 ? FlagRedstoneAction.MOVE_UP
+                    : i == 9 ? FlagRedstoneAction.MOVE_DOWN : FlagRedstoneAction.NONE;
+            assertEquals(expected, rule.triggeredAction(previous, current),
+                    "base can wake the core, but adding its power to an already-powered input never retriggers at step " + i);
+            previous = current;
+        }
+    }
+
+    @Test
+    void baseCanTriggerAloneAndLosingTheBaseDropsOnlyItsContribution() {
+        assertEquals(12, FlagRedstoneSampling.linkedPower(0, 12), "a base-only signal wakes the core");
+        assertEquals(15, FlagRedstoneSampling.linkedPower(15, 3), "the core still receives independently");
+        assertEquals(0, FlagRedstoneSampling.linkedPower(0, 0), "a disconnected, core-dark system is no longer powered");
+        assertEquals(15, FlagRedstoneSampling.linkedPower(15, 0), "losing the base never drops the core's own power");
+        FlagRedstoneRule rule = new FlagRedstoneRule(
+                new FlagRedstoneRule.Edge(FlagRedstoneAction.MOVE_UP, 3.5D, 1.25D),
+                new FlagRedstoneRule.Edge(FlagRedstoneAction.MOVE_DOWN, 7.0D, 2.5D));
+        assertEquals(FlagRedstoneAction.MOVE_UP, rule.triggeredAction(0, FlagRedstoneSampling.linkedPower(15, 0)));
+        assertEquals(FlagRedstoneAction.MOVE_DOWN, rule.triggeredAction(FlagRedstoneSampling.linkedPower(0, 15), 0),
+                "a powered base removed while the core has no own power leaves a falling edge");
+    }
+
+    @Test
     void guiDraftKeepsBothIndependentRulesAndRawText() {
         FlagRedstoneRule initial = new FlagRedstoneRule(
                 new FlagRedstoneRule.Edge(FlagRedstoneAction.MOVE_UP, 5.0D, 2.5D),

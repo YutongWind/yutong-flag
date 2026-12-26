@@ -97,7 +97,7 @@
   "gui.yutong_flag.redstone.open": "红石规则…",
   "gui.yutong_flag.redstone.close": "返回控制台",
   "gui.yutong_flag.redstone.title": "红石控制 · %s",
-  "gui.yutong_flag.redstone.hint": "只读取核心方块自身六个相邻面的最大红石信号；底座、杆身和顶饰不参与。规则只由边沿触发，不替代手动控制。",
+  "gui.yutong_flag.redstone.hint": "核心读取自身六面；正下方为底座时，底座也读取自身六面及正下方朝上的信号。两处取最大强度，合并后只按一次边沿触发。杆身和顶饰不参与，规则不替代手动控制。",
   "gui.yutong_flag.redstone.rising": "上升沿：输入从 0 变为有信号",
   "gui.yutong_flag.redstone.falling": "下降沿：输入从有信号变为 0",
   "gui.yutong_flag.redstone.distance": "距离 (格)",

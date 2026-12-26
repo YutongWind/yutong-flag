@@ -97,7 +97,7 @@
   "gui.yutong_flag.redstone.open": "Redstone rules…",
   "gui.yutong_flag.redstone.close": "Back to console",
   "gui.yutong_flag.redstone.title": "Redstone control · %s",
-  "gui.yutong_flag.redstone.hint": "Only the strongest redstone input on the core's own six faces drives the rules; base, shafts and finial do not participate. Edges only, without replacing manual control.",
+  "gui.yutong_flag.redstone.hint": "The core reads its six faces. A base directly below also reads its own six faces and upward signal from below. Their strongest input is one combined edge-triggered signal, not per-source triggers. Shafts and finial are ignored; manual controls still work.",
   "gui.yutong_flag.redstone.rising": "Rising edge: input changes from 0 to powered",
   "gui.yutong_flag.redstone.falling": "Falling edge: input changes from powered to 0",
   "gui.yutong_flag.redstone.distance": "Distance",

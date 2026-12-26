@@ -10,7 +10,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 
 ## 主要功能
 
-- **核心即系统**：旗帜核心 `flag_pole_special` 只要放下就自动建立系统并生成旗面，无需搭齐结构、下界之星或激活步骤；底座、普通杆身和顶饰仅作装饰。
+- **核心即系统**：旗帜核心 `flag_pole_special` 只要放下就自动建立系统并生成旗面，无需搭齐结构、下界之星或激活步骤；底座、普通杆身和顶饰不决定系统存亡。直接紧贴核心正下方的底座还可作为额外红石输入，其余装饰不参与控制。
 - **PNG 旗面**：支持透明背景，保留原图宽高比；可调整三轴偏移、缩放、绕杆旋转、左右/上下镜像和迎风飘扬幅度。
 - **两套控制入口**：核心控制台与可绑定的远程控制盘共享权威状态，已提交的更改实时同步；未提交的输入保留为各自草稿。
 - **平滑升降和红石自动化**：旗面按距离和时间匀速移动，可为上升沿、下降沿分别设定向上、向下或停止。
@@ -27,7 +27,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 | Java | **17** |
 | 安装位置 | 客户端与服务端都要安装同一版本 |
 
-当前版本：`0.1.0-r23`，模组 ID `yutong_flag`。网络协议为 `11`，**客户端与服务端必须同时更新**，不要与旧协议版本混用。升级前请备份世界和 `config/yutong_flag/`。
+当前版本：`0.1.0-r24`，模组 ID `yutong_flag`。网络协议为 `11`，**客户端与服务端必须同时更新**，不要与旧协议版本混用。升级前请备份世界和 `config/yutong_flag/`。
 
 ## 安装与构建
 
@@ -44,13 +44,13 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 ./gradlew build
 ```
 
-开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `0.1.0-r23` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
+开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `0.1.0-r24` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
 
 ## 快速上手
 
-单独放下**旗帜核心 `flag_pole_special`**，系统就立即建立，不需要下界之星或激活。旗面默认宽 1 格、高 1.5 格，位于核心上方两格处并向下悬挂；核心的放置朝向决定旗面展开方向。底座 `flag_base`、普通杆身 `flag_pole` 和顶饰 `flag_top` 只用于装饰，可任意摆放，不参与创建、控制、红石、绑定或破坏判定。
+单独放下**旗帜核心 `flag_pole_special`**，系统就立即建立，不需要下界之星或激活。旗面默认宽 1 格、高 1.5 格，位于核心上方两格处并向下悬挂；核心的放置朝向决定旗面展开方向。底座 `flag_base`、普通杆身 `flag_pole` 和顶饰 `flag_top` 不参与创建、绑定或系统存亡判定。只有**底座方块紧贴在核心正下方**时，它才额外接收红石并联动该核心；杆身、顶饰及不在该位置的底座不参与红石。
 
-右键核心打开控制台，不消耗手持物品。**只有拆除核心本身**才会清理这座系统的绑定、旗面、红石规则和图库引用；拆除或更换任何装饰方块都不影响系统。旧存档里仍保留在核心 NBT 中的系统会自动恢复为可用状态，原先只有特殊杆、没有合法记录的旧核心也会就地建立新系统；已被旧版破坏并清除的记录无法找回。方块和物品均可从“雨桐的旗帜”创造页签取得。
+右键核心打开控制台，不消耗手持物品。**只有拆除核心本身**才会清理这座系统的绑定、旗面、红石规则和图库引用；拆除或更换装饰方块不会删除或停用系统，但移走正在供能的联动底座会撤销它贡献的红石输入，核心若因此失去全部电能，可按下降沿规则动作。旧存档里仍保留在核心 NBT 中的系统会自动恢复为可用状态，原先只有特殊杆、没有合法记录的旧核心也会就地建立新系统；已被旧版破坏并清除的记录无法找回。方块和物品均可从“雨桐的旗帜”创造页签取得。
 
 ## 指令
 
@@ -83,7 +83,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 - **两个图库不要混淆**：本地图库只在当前客户端会话保存所选文件的路径与内存预览，按所选顺序轮换，不复制文件、不上传，也不写入服务端目录；重启客户端或下线后清空。“服务端图库”只列出经校验、规范化后按内容 SHA-256 命名的图片，应用时连同当前草稿姿态一起提交。
 - **清除图片**：丢弃本地暂存预览并退出本地预览，但保留本地图库中的路径，不删除电脑上的文件；如果当前旗面已有服务端图片，会同时清除服务端图片并保留外观变换。
 - **远程控制盘**：在创造页签取得，每件可独立绑定一座系统。手持控制盘 Shift＋右键核心即可绑定，或在界面底部填写已有系统名称；装饰方块不能作为绑定目标。控制盘绑定的是系统 UUID，改名后仍然跟随；目标核心被拆毁后不会转而控制同坐标的新核心。
-- **红石规则页**：每座核心的上升沿、下降沿可独立设为无动作、向上、向下或停止，移动动作可设置距离和时间。只读取核心自身六个相邻面收到的普通/直接信号并取最大值；底座、杆身、顶饰及底座下方都不再参与。只有在零与非零之间切换才触发边沿；持续供电不会重复触发，读档或区块重载只记录基线。规则保存到核心 NBT，不依赖主界面的“应用”按钮。
+- **红石规则页**：每座核心的上升沿、下降沿可独立设为无动作、向上、向下或停止，移动动作可设置距离和时间。核心读取自身六面的普通/直接信号；正下方是底座时，底座也读取自身六面的普通/直接信号，并额外读取底座正下方方块朝上的信号，因此底座下方的红石线也能供电。两处取最高强度，合并为**同一路输入、同一套边沿检测**：一处已供电时另一处再供电不会重复触发上升沿，两处都断电才回到零。规则只在合并后的零与非零之间切换时触发；持续供电、非零间强度变化不重触发，放置、读档或区块重载后的首个采样只记基线。规则只保存在核心，底座无需绑定或配置；“重置”只移旗面高度，不替代红石停止规则。详细边界见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ## 配置与图库位置
 
@@ -130,7 +130,7 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 
 ### Features
 
-- **The core is the system**: placing a Flag Core (`flag_pole_special`) immediately creates its system and flag. No complete tower, Nether Star, or activation step is needed; the base, pole shafts, and finial are decorative only.
+- **The core is the system**: placing a Flag Core (`flag_pole_special`) immediately creates its system and flag. No complete tower, Nether Star, or activation step is needed. The base, shafts, and finial never decide whether the system exists; a base directly underneath the core can additionally feed redstone into it.
 - **Custom PNG artwork** with transparency preserved and aspect ratio maintained. Adjust offsets, scale, rotation around the pole, horizontal/vertical UV mirroring, and wind-blown wave strength.
 - **Two synchronized consoles**: the core console and a bindable remote control panel edit the same committed state. Unsubmitted edits remain local to each open console.
 - **Smooth movement and redstone automation**: move uniformly by distance and time; configure separate rising-edge and falling-edge actions.
@@ -147,15 +147,15 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 | Java | **17** |
 | Installation | Install the **same version on both client and server** |
 
-Current version: `0.1.0-r23`, mod ID `yutong_flag`, network protocol `11`. Update client and server together; do not mix incompatible protocol versions. Back up your world and `config/yutong_flag/` before upgrading.
+Current version: `0.1.0-r24`, mod ID `yutong_flag`, network protocol `11`. Update client and server together; do not mix incompatible protocol versions. Back up your world and `config/yutong_flag/` before upgrading.
 
-Place the mod JAR in the `mods/` directory on both sides and remove older `yutong-flag` JARs. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `0.1.0-r23` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
+Place the mod JAR in the `mods/` directory on both sides and remove older `yutong-flag` JARs. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `0.1.0-r24` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
 
 ### Quick start
 
-Place a **Flag Core (`flag_pole_special`)** by itself and its system starts immediately, with no Nether Star or activation. The default flag is 1 block wide and 1.5 blocks tall, hanging downward from two blocks above the core. The core's placement direction determines which way it unfolds. The base (`flag_base`), plain shaft (`flag_pole`), and finial (`flag_top`) are decorative only: place or rearrange them freely, without affecting creation, control, redstone, binding, or removal.
+Place a **Flag Core (`flag_pole_special`)** by itself and its system starts immediately, with no Nether Star or activation. The default flag is 1 block wide and 1.5 blocks tall, hanging downward from two blocks above the core. The core's placement direction determines which way it unfolds. The base (`flag_base`), plain shaft (`flag_pole`), and finial (`flag_top`) do not create, bind, or keep a system alive. A **flag base directly beneath the core** is the optional second redstone input for that core; shafts, finial, and bases elsewhere do not contribute.
 
-Right-click the core to open its console; this consumes no held item. **Only breaking the core itself** clears the system's binding, cloth, redstone rules, and gallery references. Removing or replacing decorations has no effect. Systems still saved in core NBT from older worlds are restored automatically; an old core without a saved record gets a fresh system in place. Records already erased by an earlier version's structure check cannot be recovered. Parts are available in the “Yutong's Flag” creative tab.
+Right-click the core to open its console; this consumes no held item. **Only breaking the core itself** clears the system's binding, cloth, redstone rules, and gallery references. Removing or replacing decorations never deletes or disables the system. However, removing a powered linked base withdraws its contribution; if that leaves the core with no power, the combined input falls and the falling-edge rule may run. Systems still saved in core NBT from older worlds are restored automatically; an old core without a saved record gets a fresh system in place. Records already erased by an earlier version's structure check cannot be recovered. Parts are available in the “Yutong's Flag” creative tab.
 
 ### Commands
 
@@ -186,7 +186,7 @@ Right-click the Flag Core to open its console, or right-click a bound remote pan
 - **Two separate galleries**: the local gallery stores only paths and in-memory previews for the current client session, in selection order. It does not copy files, upload them, or write into the server directory, and clears after a client restart or disconnect. The server gallery exposes only validated, normalized images named by content SHA-256; applying one also submits the current pose draft.
 - **Clearing artwork**: discards the local staged preview and leaves the local gallery list, original files, and server gallery files untouched. If a server image is active, it also clears that image while preserving pose transforms.
 - **Remote panel**: obtain it from the creative tab; each item can bind independently to one system. Shift-right-click the core to bind it, or enter an existing system name at the bottom of its console. Decorative blocks are not binding targets. Binding stores the system UUID, so renaming keeps the link; if the old core is destroyed, the panel will not control a new core at the same coordinates.
-- **Redstone Rules page**: each core has independent rising-edge and falling-edge actions: none, up, down, or stop. Movement actions have distance and time settings. Only the maximum ordinary/direct redstone signal on the core's own six neighboring faces counts; bases, shafts, finials, and the block beneath the base no longer participate. Only transitions between zero and nonzero trigger edges; sustained power does not retrigger, and loading/reloading records only a baseline. Rules persist in core NBT immediately.
+- **Redstone Rules page**: each core has independent rising-edge and falling-edge actions: none, up, down, or stop. Movement actions have distance and time settings. The core reads ordinary/direct signals on its own six faces. A base directly beneath it also reads its own six faces and the upward signal from the block directly below the base, so redstone dust under the base can power it. The two readings combine by maximum into **one input with one edge detector**: adding power at one location while the other is already powered does not retrigger a rising edge, and the input returns to zero only when both are unpowered. Rules fire only on zero/nonzero crossings of that combined input; sustained power and nonzero strength changes do not retrigger, and the first sample after placement, loading, or chunk reload only records a baseline. Rules are stored on the core; the base needs no binding or settings. “Reset” only moves the flag to its default height and does not replace redstone stop rules. See [DEVELOPMENT.md](DEVELOPMENT.md) for the implementation and verification limits.
 
 ### Configuration, galleries, and compatibility
 

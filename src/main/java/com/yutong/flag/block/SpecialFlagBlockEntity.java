@@ -5,8 +5,10 @@ import com.yutong.flag.logic.FlagRecord;
 import com.yutong.flag.logic.FlagRedstoneAction;
 import com.yutong.flag.logic.FlagRedstoneNbt;
 import com.yutong.flag.logic.FlagRedstoneRule;
+import com.yutong.flag.logic.FlagRedstoneSampling;
 import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.registry.ModBlockEntities;
+import com.yutong.flag.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -91,11 +93,28 @@ public class SpecialFlagBlockEntity extends BlockEntity {
         }
     }
 
-    /** Only this core block's own six neighbours drive its redstone rule. Decorative parts do not participate. */
+    /**
+     * Sample this core's six sides and, when a flag base is directly below,
+     * that base's six sides (plus the block below the base) as a second input.
+     * The shaft and finial are only decoration and never contribute.
+     */
     public static int measurePower(Level level, BlockPos core) {
+        int corePower = surroundingPower(level, core);
+        BlockPos base = core.below();
+        if (!level.getBlockState(base).is(ModBlocks.FLAG_BASE.get())) {
+            return FlagRedstoneSampling.linkedPower(corePower, 0);
+        }
+        BlockPos belowBase = base.below();
+        int belowPower = Math.max(level.getSignal(belowBase, Direction.UP),
+                level.getDirectSignal(belowBase, Direction.UP));
+        int basePower = FlagRedstoneSampling.basePower(surroundingPower(level, base), belowPower);
+        return FlagRedstoneSampling.linkedPower(corePower, basePower);
+    }
+
+    private static int surroundingPower(Level level, BlockPos cell) {
         int maximum = 0;
         for (Direction direction : Direction.values()) {
-            BlockPos neighbor = core.relative(direction);
+            BlockPos neighbor = cell.relative(direction);
             maximum = Math.max(maximum, level.getSignal(neighbor, direction));
             maximum = Math.max(maximum, level.getDirectSignal(neighbor, direction));
         }
