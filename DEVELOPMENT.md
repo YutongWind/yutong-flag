@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前发行版本：**0.1.0-r16**（Windows 标准多文件对话框、控制台随逻辑窗口等比适配、非透明裁切旗面与实体投影）。运行说明与用户操作见 [README.md](README.md)，可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r16 的变更与验证记录见本文件末尾。r16 沿用网络协议 **9**，无存档变更；保留原生会话本地图库与服务端图库分离、上传并应用原子提交、每核心独立 NBT、四档吸附滑块、个人使用许可、控制盘绑定、核心原地改名、双界面同步与底座下方红石输入。
+当前发行版本：**0.1.0-r17**（配置说明中文化；保留 r16 的 Windows 标准多文件对话框、控制台随逻辑窗口等比适配、非透明裁切旗面与实体投影）。运行说明与用户操作见 [README.md](README.md)，可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r17 的变更与验证记录见本文件末尾。r17 仅本地化配置注释并更新版本号，沿用网络协议 **9**，配置键、默认值、校验、行为和存档均不变；保留原生会话本地图库与服务端图库分离、上传并应用原子提交、每核心独立 NBT、四档吸附滑块、个人使用许可、控制盘绑定、核心原地改名、双界面同步与底座下方红石输入。
 
 ## r04 需求对照
 
@@ -34,6 +34,7 @@
 - r14：`logic/FlagConsoleInputs` 保存上次成功提交的移动距离、时长和方向（默认 `5`、`10`、向上），作为核心 NBT 的 `MotionInputs` 持久化；`FlagRedstoneSampling.basePower` 把底座下方的向上输入并入塔体聚合。`FlagGuiDraft` 的 `adoptCommitted*` 只采纳权威值实际改动的字段，保留无关草稿；`FlagControlScreen` 以目标 UUID 为权威键、核心/远程 target 为草稿键，客户端收包回调 `receiveStateSync` 更新打开的屏幕或后台草稿；`FlagService.notifyViewers` 在成功提交和系统状态变化后推送最新快照。
 - r15：新增纯 Java `logic/LocalImageGallery`，以规范化绝对路径 `LinkedHashSet` 保存**客户端当前会话**的本地图库并管理高亮、轮换、停用和移出；它不进入 `FlagGuiDraft`、`GALLERY_IDS` 或服务端存档。`FlagControlScreen` 用原生 `FileDialog.setMultipleMode(true)` / `getFiles()` 多选读取，经 PNG 校验后逐个加入，当前选中图按需重新从路径读取到内存并用现有动态纹理槽预览；本地列表不写磁盘副本，不隐式上传。`ImageUploadPacket` 每块新增 `FlagTransform transform`；`ImageTransferManager.Upload` 固定首次记录的变换并逐块核对其一致，`FlagService.assignUploadedImage(player,target,imageId,transform)` 一次校验并提交图片与完整姿态/幅度/镜像，成功仍走 r14 的查看者广播。
 - r16：新增 `client/NativeImageChooser`：Windows 启动隐藏的 STA PowerShell 子进程调用 `System.Windows.Forms.OpenFileDialog` 的 `Multiselect`，仅将选中路径以 UTF-8→Base64 行返回，由纯 Java `logic/FlagDialogSelection.decode` 还原；WinForms 不可用则回退 Swing，其他桌面 macOS 用 AWT `FileDialog.setMultipleMode(true)`、其余用 `JFileChooser` 文件多选。`FlagControlScreen` 继续做逐文件大小/PNG/像素检查，不因换对话框而放宽服务器权威校验；本地图库未动，仍只在内存保留路径与按需预览。r16 修正 r15 文档中把 AWT 当可靠 Windows Explorer 对话框的表述：r15 的 Java `FileDialog` 在用户 Windows 上出现文件夹选择语义，不能稳定完成其设计目标。新增纯 Java `logic/FlagScreenFit`，渲染前将完整 600×384 设计画布等比缩放并居中，鼠标/拖动/滚动/悬停均按同一映射逆变换到设计坐标；未改控件和拖动档位逻辑。
+- r17：`config/FlagConfig` 的 19 条 `B.comment(...)` 都改为中文实际说明；`requiredPermissionLevel` 按 r12 之后的权限边界描述为上传新图片及 `/flag` 指令所需等级，不再沿用“每次修改都需要 OP”的旧说法。只改说明和 `mod_version`，不改键名、默认值、范围、访问器、客户端或网络；Forge 自动添加的 `#Range:` 标签仍为英文。已有配置可能保留旧注释，需备份自定义值后让 Forge 重新生成才会出现新说明。
 - `logic/FlagConfig`、`config/yutong_flag/config.toml`：配置与库同根。运行时生成的配置在开发目录 `run/config/yutong_flag/`。
 
 ## 状态与同步约定
@@ -123,6 +124,7 @@
 
 ## 版本与发布记录
 
+- **0.1.0-r17**：配置文件的 19 条英文说明翻译为中文，并修正权限说明以符合当前仅上传新图与命令要求 OP 的规则。只改注释字符串和版本号，网络协议仍 `9`，配置键、默认值、范围、行为与存档不变；75 项自动测试全通过，完整构建成功。按用户约定此类纯文本小改动不执行服务端冒烟。详见末尾 r17 记录。
 - **0.1.0-r16**：Windows 原生文件选择改用 WinForms `OpenFileDialog` 真多选（macOS 原生 AWT、其他桌面 Swing 备用）；控制台按当前逻辑视口等比适配并逆变换鼠标/拖动，解决 x4 过大；旗面改为 alpha 裁切非透明类型并恢复实体投影半径。网络协议仍 `9`、无数据迁移；新增 7 项适配/解码测试，总计 75 项；成品 230,075 字节。详见末尾 r16 记录。
 - **0.1.0-r15**：新增原生多选客户端会话本地图库，与服务端共享图库列表/操作分离；保留本机源文件，不复制、不上传直到显式上传。修正“上传并应用”只换图不提交草稿的问题：每块携带点击时捕获的完整姿态/镜像/幅度，服务端完成校验后原子写入图片与完整外观。服务端原名源 PNG 与哈希规范缓存的重复原因已说明，不删除用户现有文件。协议升为 9，新增 5 项本地图库纯逻辑测试，总计 68 项；成品 222,637 字节。详见末尾 r15 记录。
 - **0.1.0-r14**：核心控制台与绑定控制盘共享权威状态，提交成功实时同步另一界面与其他查看者；服务端保存上次成功提交的移动输入，只更新发生变化的已提交字段，不覆盖其他未提交草稿。补齐底座正下方方块的向上红石输出读取，并入塔体最高信号与零交叉边沿判定。协议升为 8，新增 6 项纯逻辑测试，总计 63 项；成品 217,205 字节。详见末尾 r14 记录。
@@ -425,3 +427,9 @@ r14 已交付后，用户基于核心控制台截图与服务端 `gallery` 目�
 - **完整构建/成品**：显式 JDK 17、离线单 worker `build --offline --no-daemon --no-watch-fs --console=plain --max-workers=1` 退出码 0，**BUILD SUCCESSFUL in 15s、75/75 成功**，仅既有弃用提示。`build/libs/yutong-flag-0.1.0-r16.jar` **230,075 字节 / 144 条目**，SHA-256 `96A0EB1BFEDA7E946FA94EF53518A1CBB09D34918DB770F96DF727C7EDE0CFFD`。解包核对 `modId="yutong_flag"`、`version/Implementation-Version=0.1.0-r16`、`displayName="Yutong's Flag"`、`authors="YuTong_wind"`、个人许可、Forge `[47,)`、MC `[1.20.1,1.21)`；中英 lang 各 **119 键**（r15 起无新文案）；新 `NativeImageChooser`、`FlagDialogSelection`、`FlagScreenFit` 和修改后的 Screen/Renderer 均在包内，历史 r01～r16 共十六枚 jar 保留。
 - **字节码核对**：r16 成品渲染器构造写入 `0.6f` 到重混淆字段 `f_114477_`，`render` 调用映射 `m_110458_`；本地 ForgeGradle `build/reobfJar/mappings.tsrg` 明确 `f_114477_=shadowRadius`、`entityCutoutNoCull(ResourceLocation)→m_110458_`。成品 `FlagControlScreen` 引用 `FlagScreenFit.fit/containsLogical/toDesignX/Y/Delta` 与多选方法；`NativeImageChooser` 类含 WinForms `OpenFileDialog`/`Multiselect` 脚本及 WIN/Swing/AWT 分支。字节码仅证明打包的调用，不等同真实桌面操作或渲染截图。
 - **服务端冒烟**：同短网络超时、离线单 worker `runServer -PsmokeTicks=100` 退出码 0，**BUILD SUCCESSFUL in 30s**；Forge 47.4.0 / MC 1.20.1 / Java 17.0.8，`Done (2.622s)!`，100 tick 后停服保存 overworld、the_end、the_nether，无模组异常，检查后无残留项目 Java 进程。日志仅常规缺失语言 mods.toml、开发缓存/资源 schema 警告；专用服务端无真实客户端、玩家或旗面，不可能验收文件框、GUI 或光影。未伪造原生窗口已实测；建议用 r16 客户端复测 Windows 多选/中文路径/取消、x4 点击四档滑块及按钮、带光影时观察裁切影子。
+
+### r17 配置中文化与实际验证（2026-12-26）
+
+- **改动边界**：用户实机确认 r16 可用后要求翻译配置文件的英文说明，并约定极小改动只重新构建、不运行服务端冒烟。`src/main/java/com/yutong/flag/config/FlagConfig.java` 中 19 条说明翻译为中文，`requiredPermissionLevel` 用当前准确的权限范围表述。键名、默认值、数值范围、校验与所有访问器原样保留；没有修改客户端、服务端逻辑、网络协议、语言资源或存档。自动 `#Range:` 行属于 Forge，未通过改写配置框架强行去除。
+- **完整构建**：`mc_gradle build` 首次在 single-use daemon 启动处超时，确认无残留 Java 后使用已有 JDK 17 直接以离线单 worker wrapper 构建，退出码 0，**BUILD SUCCESSFUL in 16s**；`logicTest` **75 tests found / 75 successful / 0 failed**，仅既有弃用提示。此次没有执行 `runServer`、100 tick 冒烟或实机客户端操作，也不声称已有配置会自动重写旧注释。r16 实机确认继续作为视觉/交互验收依据；r17 不改变运行时行为。
+- **成品核对**：`build/libs/yutong-flag-0.1.0-r17.jar` **230,295 字节 / 144 条目**，SHA-256 `4C60C6E414E9FE99AAE0194944845EDCAFB7359EE811A67A7B041B344E743D8E`。`META-INF/mods.toml` 核对 `modId="yutong_flag"`、`version="0.1.0-r17"`、Forge `[47,)` / MC `[1.20.1,1.21)`，`META-INF/MANIFEST.MF` 的 `Implementation-Version` 为 `0.1.0-r17`。从成品读取 `FlagConfig.class` 的 UTF-8 常量，确认中文新说明存在、对应旧英文说明已消失；历史 r01～r17 共十七枚 jar 保留。已有 `config.toml` 如需中文说明，先备份并记录自定义值，再移除旧文件让 Forge 下次启动重新生成并恢复自定义值。
