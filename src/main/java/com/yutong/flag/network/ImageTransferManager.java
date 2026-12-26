@@ -3,6 +3,7 @@ package com.yutong.flag.network;
 import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.logic.ControlTarget;
 import com.yutong.flag.logic.FlagService;
+import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.RequestRateLimiter;
 import com.yutong.flag.logic.RequestResult;
 import com.yutong.flag.logic.ServerImageLibrary;
@@ -21,9 +22,11 @@ import java.util.UUID;
 /** Server-thread transfer assembly. Memory is bounded per player and stale transfers expire. */
 public final class ImageTransferManager {
     private static final class Upload {
-        final UUID transfer; final ControlTarget target; final int total; final List<byte[]> chunks = new ArrayList<>();
+        final UUID transfer; final ControlTarget target; final FlagTransform transform; final int total; final List<byte[]> chunks = new ArrayList<>();
         long lastTick;
-        Upload(UUID transfer, ControlTarget target, int total, long lastTick) { this.transfer = transfer; this.target = target; this.total = total; this.lastTick = lastTick; }
+        Upload(UUID transfer, ControlTarget target, FlagTransform transform, int total, long lastTick) {
+            this.transfer = transfer; this.target = target; this.transform = transform; this.total = total; this.lastTick = lastTick;
+        }
     }
     private static final Map<UUID, Upload> UPLOADS = new HashMap<>();
     private static final RequestRateLimiter IMAGE_READS = new RequestRateLimiter(System::nanoTime);
@@ -35,14 +38,30 @@ public final class ImageTransferManager {
         MinecraftServer server = player.server;
         long now = server.getTickCount();
         if (!player.hasPermissions(FlagConfig.requiredPermissionLevel())) { return; }
-        if (packet.transferId() == null || packet.target() == null) { return; }
+        if (packet.transferId() == null || packet.target() == null || packet.transform() == null) { return; }
+        FlagTransform style = packet.transform();
+        if (FlagTransform.validate(style.offsetX(), style.offsetY(), style.offsetZ(), style.scale(), style.yaw(),
+                style.pitch(), style.roll(), style.waveAmplitude()) != RequestResult.OK) {
+            Upload current = UPLOADS.get(player.getUUID());
+            if (current != null && current.transfer.equals(packet.transferId())) {
+                UPLOADS.remove(player.getUUID());
+                respond(player, current.target, RequestResult.INVALID_PARAMS, current.transfer);
+            } else if (packet.index() == 0) {
+                respond(player, packet.target(), RequestResult.INVALID_PARAMS, packet.transferId());
+            }
+            return;
+        }
         Upload upload = UPLOADS.get(player.getUUID());
         if (upload == null || !upload.transfer.equals(packet.transferId())) {
             if (packet.index() != 0) { return; }
-            upload = new Upload(packet.transferId(), packet.target(), packet.totalChunks(), now);
+            upload = new Upload(packet.transferId(), packet.target(), style, packet.totalChunks(), now);
             UPLOADS.put(player.getUUID(), upload);
         }
-        if (!upload.target.equals(packet.target())) { UPLOADS.remove(player.getUUID()); return; }
+        if (!upload.target.equals(packet.target()) || !upload.transform.equals(style)) {
+            UPLOADS.remove(player.getUUID());
+            respond(player, upload.target, RequestResult.IMAGE_INVALID, upload.transfer);
+            return;
+        }
         int maxChunks = Math.max(1, FlagConfig.maxUploadBytes() / ServerImageLibrary.CHUNK_BYTES);
         if (upload.total < 1 || upload.total > Math.min(maxChunks + 1, MAX_CHUNKS) || packet.index() != upload.chunks.size()) {
             UPLOADS.remove(player.getUUID());
@@ -64,7 +83,7 @@ public final class ImageTransferManager {
         for (byte[] chunk : upload.chunks) { out.writeBytes(chunk); }
         RequestResult[] reason = {RequestResult.IMAGE_INVALID};
         String id = ServerImageLibrary.store(out.toByteArray(), reason);
-        RequestResult result = id == null ? reason[0] : FlagService.assignUploadedImage(player, upload.target, id);
+        RequestResult result = id == null ? reason[0] : FlagService.assignUploadedImage(player, upload.target, id, upload.transform);
         respond(player, upload.target, result, upload.transfer);
         if (result == RequestResult.OK) { broadcastGallery(server); }
     }

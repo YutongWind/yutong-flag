@@ -23,8 +23,8 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // r14: synchronized committed console inputs and the core identity in state snapshots.
-    private static final String PROTOCOL = "8";
+    // r15: uploads carry the staged appearance with the image; protocol 9 is not compatible with r14.
+    private static final String PROTOCOL = "9";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;

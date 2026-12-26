@@ -10,6 +10,7 @@ import com.yutong.flag.logic.FlagGuiDraft;
 import com.yutong.flag.logic.FlagNameTable;
 import com.yutong.flag.logic.FlagSnapshot;
 import com.yutong.flag.logic.FlagTransform;
+import com.yutong.flag.logic.LocalImageGallery;
 import com.yutong.flag.logic.RequestResult;
 import com.yutong.flag.network.FlagActionRequestPacket;
 import com.yutong.flag.network.FlagStylePacket;
@@ -35,6 +36,7 @@ import java.awt.Frame;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -52,7 +54,7 @@ import org.lwjgl.glfw.GLFW;
 @OnlyIn(Dist.CLIENT)
 public class FlagControlScreen extends Screen {
     private static final int PANEL_W = 600;
-    private static final int PANEL_H = 360;
+    private static final int PANEL_H = 384;
     private static final int BG = 0xF0131D2B;
     private static final int BORDER = 0xFF3D5675;
     private static final int ACCENT = 0xFFFF5D55;
@@ -63,11 +65,14 @@ public class FlagControlScreen extends Screen {
     private static final int MUTED = 0xFF8195AC;
     private static final Pattern NUMBER_FILTER = Pattern.compile("-?\\d*(\\.\\d*)?");
     private static final long LOCAL_UPLOAD_LIMIT = 64L * 1024L * 1024L;
+    private static final long LOCAL_PREVIEW_MAX_PIXELS = 64L * 1024L * 1024L;
     /** UI drafts and the latest gallery stay client-side only; a logout/session change clears both. */
     private static final Map<String, FlagGuiDraft> DRAFTS = new HashMap<>();
     /** Last successful authorized server view per physical core, shared by core/panel consoles. */
     private static final Map<String, FlagSnapshot> AUTHORITATIVE = new HashMap<>();
     private static List<String> GALLERY_IDS = List.of();
+    /** Native-picked paths, completely separate from the server's content-addressed gallery. */
+    private static final LocalImageGallery LOCAL_GALLERY = new LocalImageGallery();
 
     private final ControlTarget target;
     private final boolean bound;
@@ -94,6 +99,8 @@ public class FlagControlScreen extends Screen {
     private Button refreshButton;
     private Button chooseLocalButton;
     private Button uploadButton;
+    private Button localGalleryButton;
+    private Button localRemoveButton;
     private Button galleryButton;
     private Button applyGalleryButton;
     private Button applyTransformButton;
@@ -124,14 +131,19 @@ public class FlagControlScreen extends Screen {
     private static final class PendingUpload {
         final UUID transferId;
         final byte[] bytes;
+        final FlagTransform transform;
         final int totalChunks;
         int nextChunk;
 
-        PendingUpload(UUID transferId, byte[] bytes, int totalChunks) {
+        PendingUpload(UUID transferId, byte[] bytes, FlagTransform transform, int totalChunks) {
             this.transferId = transferId;
             this.bytes = bytes;
+            this.transform = transform;
             this.totalChunks = totalChunks;
         }
+    }
+
+    private record LocalPng(Path path, byte[] bytes, BufferedImage image, RequestResult result) {
     }
 
     public FlagControlScreen(ControlTarget target, FlagSnapshot snapshot, boolean bound, int panelHand) {
@@ -202,6 +214,7 @@ public class FlagControlScreen extends Screen {
         DRAFTS.clear();
         AUTHORITATIVE.clear();
         GALLERY_IDS = List.of();
+        LOCAL_GALLERY.clear();
     }
 
     public boolean matches(ControlTarget target) {
@@ -217,11 +230,9 @@ public class FlagControlScreen extends Screen {
         // and broadcasts for another transfer never cancel or replace the operator's draft.
         if (this.pendingUpload != null && this.pendingUpload.transferId.equals(uploadId)) {
             if (newResult == RequestResult.OK) {
-                this.hasLocalPreview = false;
-                this.showingLocalPreview = false;
-                this.localPngBytes = null;
+                this.dropStagedLocal();
             } else {
-                this.showingLocalPreview = true;
+                this.showingLocalPreview = LOCAL_GALLERY.active() && this.hasLocalPreview;
             }
             this.pendingUpload = null;
         }
@@ -289,6 +300,7 @@ public class FlagControlScreen extends Screen {
             this.initRedstonePage(x, y);
             return;
         }
+        this.restoreLocalSelectionIfNeeded();
         this.distanceBox = numberBox(x + 14, y + 106, 80, "gui.yutong_flag.distance", this.draft.distance());
         this.distanceBox.setResponder(this.draft::setDistance);
         this.durationBox = numberBox(x + 110, y + 106, 80, "gui.yutong_flag.duration", this.draft.duration());
@@ -362,30 +374,34 @@ public class FlagControlScreen extends Screen {
         });
 
         this.chooseLocalButton = addButton(rx, y + 250, 160, 18, "gui.yutong_flag.choose_local",
-                b -> chooseLocalImage());
+                b -> chooseLocalImages());
         this.uploadButton = addButton(rx + 166, y + 250, 160, 18, "gui.yutong_flag.upload",
                 b -> startUpload());
-        this.galleryButton = addButton(rx, y + 274, 160, 18, "gui.yutong_flag.gallery_position",
+        this.localGalleryButton = addButton(rx, y + 274, 160, 18, "gui.yutong_flag.local_gallery_position",
+                b -> cycleLocalGallery());
+        this.localRemoveButton = addButton(rx + 166, y + 274, 160, 18, "gui.yutong_flag.local_remove",
+                b -> removeLocalSelection());
+        this.galleryButton = addButton(rx, y + 298, 160, 18, "gui.yutong_flag.gallery_position",
                 b -> cycleGallery());
-        this.applyGalleryButton = addButton(rx + 166, y + 274, 160, 18, "gui.yutong_flag.apply_gallery",
+        this.applyGalleryButton = addButton(rx + 166, y + 298, 160, 18, "gui.yutong_flag.apply_gallery",
                 b -> applyGalleryImage());
-        this.applyTransformButton = addButton(rx, y + 298, 160, 18, "gui.yutong_flag.apply_transform",
+        this.applyTransformButton = addButton(rx, y + 322, 160, 18, "gui.yutong_flag.apply_transform",
                 b -> applyCurrentTransform());
-        this.clearImageButton = addButton(rx + 166, y + 298, 160, 18, "gui.yutong_flag.clear_image",
+        this.clearImageButton = addButton(rx + 166, y + 322, 160, 18, "gui.yutong_flag.clear_image",
                 b -> clearImage());
         this.pageButton = addButton(rx + 150, y + 132, 176, 18, "gui.yutong_flag.redstone.open", b -> {
             this.redstonePage = true;
             this.rebuildWidgets();
         });
         if (this.panelHand >= 0) {
-            EditBox name = new EditBox(this.font, x + 14, y + 341, 294, 16, Component.translatable("gui.yutong_flag.panel.bind_hint"));
+            EditBox name = new EditBox(this.font, x + 14, y + 365, 294, 16, Component.translatable("gui.yutong_flag.panel.bind_hint"));
             name.setMaxLength(32);
             name.setHint(Component.translatable("gui.yutong_flag.panel.bind_hint").withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
             name.setValue(this.draft.panelName());
             name.setResponder(this.draft::setPanelName);
             this.panelNameBox = name;
             this.addRenderableWidget(name);
-            this.bindPanelButton = addButton(x + 316, y + 340, 140, 18, "gui.yutong_flag.panel.bind", b -> {
+            this.bindPanelButton = addButton(x + 316, y + 364, 140, 18, "gui.yutong_flag.panel.bind", b -> {
                 this.draft.setPanelName(name.getValue());
                 ModNetwork.sendPanelBindToServer(new FlagPanelBindPacket(this.panelHand, name.getValue()));
             });
@@ -496,7 +512,7 @@ public class FlagControlScreen extends Screen {
         }
         this.chooseLocalButton.active = writable;
         this.uploadButton.active = writable && this.snapshot.canUpload()
-                && this.hasLocalPreview && this.localPngBytes != null;
+                && LOCAL_GALLERY.active() && this.hasLocalPreview && this.localPngBytes != null;
         this.applyTransformButton.active = writable;
         this.applyWaveButton.active = writable;
         this.mirrorHorizontalButton.active = writable;
@@ -505,9 +521,13 @@ public class FlagControlScreen extends Screen {
                 ? "gui.yutong_flag.mirror_h.on" : "gui.yutong_flag.mirror_h.off"));
         this.mirrorVerticalButton.setMessage(Component.translatable(this.draft.mirrorsVertical()
                 ? "gui.yutong_flag.mirror_v.on" : "gui.yutong_flag.mirror_v.off"));
-        this.clearImageButton.active = writable && (!this.snapshot.imageId().isEmpty() || this.hasLocalPreview);
+        this.clearImageButton.active = writable && (!this.snapshot.imageId().isEmpty()
+                || (LOCAL_GALLERY.active() && this.hasLocalPreview));
         this.applyGalleryButton.active = writable && !GALLERY_IDS.isEmpty() && !this.draft.selectedGalleryId().isEmpty();
-        this.galleryButton.active = !GALLERY_IDS.isEmpty();
+        this.galleryButton.active = this.pendingUpload == null && !GALLERY_IDS.isEmpty();
+        this.localGalleryButton.active = this.pendingUpload == null && !LOCAL_GALLERY.isEmpty();
+        this.localRemoveButton.active = this.pendingUpload == null && !LOCAL_GALLERY.isEmpty()
+                && LOCAL_GALLERY.selected() != null;
         if (this.pendingUpload != null) {
             int percent = this.pendingUpload.totalChunks == 0 ? 100
                     : (int) (100L * this.pendingUpload.nextChunk / this.pendingUpload.totalChunks);
@@ -521,6 +541,13 @@ public class FlagControlScreen extends Screen {
             int position = GALLERY_IDS.indexOf(this.draft.selectedGalleryId());
             this.galleryButton.setMessage(Component.translatable("gui.yutong_flag.gallery_position",
                     position < 0 ? "-" : position + 1, GALLERY_IDS.size()));
+        }
+        if (LOCAL_GALLERY.isEmpty()) {
+            this.localGalleryButton.setMessage(Component.translatable("gui.yutong_flag.empty_local_gallery"));
+        } else {
+            int position = LOCAL_GALLERY.paths().indexOf(LOCAL_GALLERY.selected());
+            this.localGalleryButton.setMessage(Component.translatable("gui.yutong_flag.local_gallery_position",
+                    position < 0 ? "-" : position + 1, LOCAL_GALLERY.size()));
         }
     }
 
@@ -637,63 +664,152 @@ public class FlagControlScreen extends Screen {
     }
 
     private void cycleGallery() {
+        if (this.pendingUpload != null) { return; }
         if (!GALLERY_IDS.isEmpty()) {
+            this.dropStagedLocal();
             this.draft.cycleGallery(GALLERY_IDS);
             this.updateControls();
         }
     }
 
-    private void sendStyle(String imageId, FlagTransform transform) {
-        // A staged local file is a separate, unsent choice. Submitting a style discards
-        // that preview, but never resets any typed numeric/mirror setting.
+    /** Forget only the session's staged file; the path stays available in the local shelf. */
+    private void dropStagedLocal() {
         this.localPngBytes = null;
         this.hasLocalPreview = false;
         this.showingLocalPreview = false;
+        LOCAL_GALLERY.deactivate();
+    }
+
+    private void stageLocalPreview(LocalPng loaded) {
+        this.localPngBytes = loaded.bytes();
+        this.hasLocalPreview = true;
+        this.showingLocalPreview = true;
+        this.pendingUpload = null;
+        this.draft.setPreviewGallery(false);
+        ClientImageCache.putLocalPreview(loaded.image());
+    }
+
+    private void restoreLocalSelectionIfNeeded() {
+        if (!LOCAL_GALLERY.active() || this.hasLocalPreview) { return; }
+        Path selected = LOCAL_GALLERY.selected();
+        LocalPng loaded = selected == null ? null : readLocalPng(selected);
+        if (loaded == null || loaded.result() != RequestResult.OK) {
+            this.dropStagedLocal();
+            this.lastResult = loaded == null ? RequestResult.IMAGE_INVALID : loaded.result();
+            return;
+        }
+        this.stageLocalPreview(loaded);
+    }
+
+    private void sendStyle(String imageId, FlagTransform transform) {
+        // A staged local file is a separate, unsent choice. Submitting a style discards
+        // that preview, but never resets any typed numeric/mirror setting.
+        this.dropStagedLocal();
         this.draft.setPreviewGallery(false);
         ModNetwork.sendStyleToServer(new FlagStylePacket(this.target, imageId, transform.offsetX(),
                 transform.offsetY(), transform.offsetZ(), transform.scale(), transform.yaw(),
                 transform.pitch(), transform.roll(), transform.waveAmplitude(), transform.symmetry()));
     }
 
-    private void chooseLocalImage() {
+    /** Use the platform's normal multi-file chooser, without a Java-side extension filter. */
+    private static List<File> pickLocalPngFiles() {
+        FileDialog dialog = null;
         try {
-            FileDialog dialog = new FileDialog((Frame) null, Component.translatable("gui.yutong_flag.choose_local").getString(),
+            dialog = new FileDialog((Frame) null, Component.translatable("gui.yutong_flag.choose_local").getString(),
                     FileDialog.LOAD);
-            dialog.setFilenameFilter((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".png"));
+            dialog.setMultipleMode(true);
             dialog.setVisible(true);
-            String directory = dialog.getDirectory();
-            String name = dialog.getFile();
-            dialog.dispose();
-            if (directory == null || name == null) {
-                return;
-            }
-            File file = new File(directory, name);
-            if (file.length() <= 0 || file.length() > LOCAL_UPLOAD_LIMIT) {
-                this.lastResult = RequestResult.IMAGE_TOO_LARGE;
-                return;
-            }
-            byte[] bytes = Files.readAllBytes(file.toPath());
-            if (!isPng(bytes)) {
-                this.lastResult = RequestResult.IMAGE_INVALID;
-                return;
-            }
-            BufferedImage image = ImageIO.read(new java.io.ByteArrayInputStream(bytes));
-            if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0
-                    || (long) image.getWidth() * image.getHeight() > 64L * 1024L * 1024L) {
-                this.lastResult = RequestResult.IMAGE_INVALID;
-                return;
-            }
-            this.localPngBytes = bytes;
-            this.pendingUpload = null;
-            this.hasLocalPreview = true;
-            this.showingLocalPreview = true;
-            this.lastResult = RequestResult.OK;
-            this.draft.setPreviewGallery(false);
-            ClientImageCache.putLocalPreview(image);
-            this.updateControls();
-        } catch (Exception exception) {
+            File[] files = dialog.getFiles();
+            return files == null ? List.of() : List.copyOf(Arrays.asList(files.clone()));
+        } finally {
+            if (dialog != null) { dialog.dispose(); }
+        }
+    }
+
+    private void chooseLocalImages() {
+        if (!this.writable()) { return; }
+        List<File> picked;
+        try {
+            picked = pickLocalPngFiles();
+        } catch (RuntimeException exception) {
             this.lastResult = RequestResult.IMAGE_INVALID;
             this.updateControls();
+            return;
+        }
+        if (picked.isEmpty()) { return; }
+        List<Path> valid = new java.util.ArrayList<>();
+        RequestResult firstError = RequestResult.OK;
+        for (File file : picked) {
+            if (file == null || file.isDirectory()) {
+                if (firstError == RequestResult.OK) { firstError = RequestResult.IMAGE_INVALID; }
+                continue;
+            }
+            LocalPng loaded = readLocalPng(file.toPath());
+            if (loaded.result() == RequestResult.OK) {
+                valid.add(loaded.path());
+            } else if (firstError == RequestResult.OK) {
+                firstError = loaded.result();
+            }
+        }
+        if (valid.isEmpty()) {
+            this.lastResult = firstError;
+            this.updateControls();
+            return;
+        }
+        LOCAL_GALLERY.addAll(valid);
+        LocalPng selected = readLocalPng(LOCAL_GALLERY.selected());
+        if (selected.result() != RequestResult.OK) {
+            this.dropStagedLocal();
+            this.lastResult = selected.result();
+        } else {
+            this.stageLocalPreview(selected);
+            this.lastResult = firstError;
+        }
+        this.updateControls();
+    }
+
+    private void cycleLocalGallery() {
+        if (this.pendingUpload != null || LOCAL_GALLERY.isEmpty()) { return; }
+        LOCAL_GALLERY.next();
+        Path selected = LOCAL_GALLERY.selected();
+        LocalPng loaded = selected == null ? null : readLocalPng(selected);
+        if (loaded == null || loaded.result() != RequestResult.OK) {
+            this.dropStagedLocal();
+            this.lastResult = loaded == null ? RequestResult.IMAGE_INVALID : loaded.result();
+        } else {
+            this.stageLocalPreview(loaded);
+            this.lastResult = RequestResult.OK;
+        }
+        this.updateControls();
+    }
+
+    private void removeLocalSelection() {
+        if (this.pendingUpload != null) { return; }
+        boolean wasPreviewingLocal = LOCAL_GALLERY.active();
+        if (!LOCAL_GALLERY.removeSelected()) { return; }
+        if (wasPreviewingLocal) {
+            this.dropStagedLocal();
+            this.draft.setPreviewGallery(false);
+            this.lastResult = RequestResult.OK;
+        }
+        this.updateControls();
+    }
+
+    private static LocalPng readLocalPng(Path path) {
+        try {
+            long length = Files.size(path);
+            if (length <= 0) { return new LocalPng(path, null, null, RequestResult.IMAGE_INVALID); }
+            if (length > LOCAL_UPLOAD_LIMIT) { return new LocalPng(path, null, null, RequestResult.IMAGE_TOO_LARGE); }
+            byte[] bytes = Files.readAllBytes(path);
+            if (!isPng(bytes)) { return new LocalPng(path, null, null, RequestResult.IMAGE_INVALID); }
+            BufferedImage image = ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+            if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0
+                    || (long) image.getWidth() * image.getHeight() > LOCAL_PREVIEW_MAX_PIXELS) {
+                return new LocalPng(path, null, null, RequestResult.IMAGE_INVALID);
+            }
+            return new LocalPng(path, bytes, image, RequestResult.OK);
+        } catch (java.io.IOException | RuntimeException exception) {
+            return new LocalPng(path, null, null, RequestResult.IMAGE_INVALID);
         }
     }
 
@@ -712,11 +828,19 @@ public class FlagControlScreen extends Screen {
 
     private void startUpload() {
         if (!this.writable() || !this.snapshot.canUpload()
-                || this.localPngBytes == null || this.localPngBytes.length == 0) {
+                || !LOCAL_GALLERY.active() || this.localPngBytes == null || this.localPngBytes.length == 0) {
+            return;
+        }
+        FlagTransform transform = this.readTransform();
+        if (transform == null) {
+            this.lastResult = RequestResult.INVALID_PARAMS;
+            this.updateControls();
             return;
         }
         int total = (this.localPngBytes.length + ClientImageCache.CHUNK_BYTES - 1) / ClientImageCache.CHUNK_BYTES;
-        this.pendingUpload = new PendingUpload(UUID.randomUUID(), this.localPngBytes.clone(), total);
+        // Capture the editable fields now, together with the bytes. Other players can change
+        // the live draft while the transfer is running; the operator's request must not drift.
+        this.pendingUpload = new PendingUpload(UUID.randomUUID(), this.localPngBytes.clone(), transform, total);
         this.showingLocalPreview = true;
         this.draft.setPreviewGallery(false);
         this.updateControls();
@@ -725,10 +849,8 @@ public class FlagControlScreen extends Screen {
     /** Discard a staged local choice, and clear the server image too if one is actually stored. */
     private void clearImage() {
         boolean hadStoredImage = !this.snapshot.imageId().isEmpty();
-        this.hasLocalPreview = false;
-        this.showingLocalPreview = false;
+        this.dropStagedLocal();
         this.draft.setPreviewGallery(false);
-        this.localPngBytes = null;
         this.pendingUpload = null;
         if (hadStoredImage) {
             FlagTransform transform = this.readTransform();
@@ -737,6 +859,8 @@ public class FlagControlScreen extends Screen {
             } else {
                 this.sendStyle("", transform);
             }
+        } else {
+            this.lastResult = RequestResult.OK;
         }
         this.updateControls();
     }
@@ -753,7 +877,7 @@ public class FlagControlScreen extends Screen {
             int to = Math.min(this.pendingUpload.bytes.length, from + ClientImageCache.CHUNK_BYTES);
             byte[] part = Arrays.copyOfRange(this.pendingUpload.bytes, from, to);
             ModNetwork.sendUploadToServer(new ImageUploadPacket(this.pendingUpload.transferId, this.target,
-                    this.pendingUpload.totalChunks, index, part));
+                    this.pendingUpload.transform, this.pendingUpload.totalChunks, index, part));
         }
         this.updateControls();
     }
@@ -849,7 +973,7 @@ public class FlagControlScreen extends Screen {
         label(graphics, rx + 150, y + 88, "gui.yutong_flag.symmetry");
         this.renderPreview(graphics, rx, y + 28, 140, 140);
 
-        int statusY = y + 324;
+        int statusY = y + 348;
         if (this.pendingUpload != null) {
             graphics.drawString(this.font, tr("gui.yutong_flag.uploading",
                     (int) (100L * this.pendingUpload.nextChunk / this.pendingUpload.totalChunks)),
@@ -861,7 +985,7 @@ public class FlagControlScreen extends Screen {
                     ERROR_COLOR, false);
         } else if (this.snapshot.allowed() && !this.snapshot.canUpload()) {
             graphics.drawString(this.font, tr("gui.yutong_flag.upload_op_only"), lx, statusY, ACCENT, false);
-        } else if (this.showingLocalPreview && this.hasLocalPreview) {
+        } else if (this.showingLocalPreview && this.hasLocalPreview && LOCAL_GALLERY.active()) {
             graphics.drawString(this.font, tr("gui.yutong_flag.local_ready"), lx, statusY, ACCENT, false);
         } else {
             String result = tr("gui.yutong_flag.result", tr("message.yutong_flag.result."
@@ -873,7 +997,7 @@ public class FlagControlScreen extends Screen {
                     ? tr("gui.yutong_flag.server_note")
                     : tr("gui.yutong_flag.readonly_hint", tr("message.yutong_flag.result."
                             .concat(this.snapshot.reason().name().toLowerCase(Locale.ROOT))));
-            graphics.drawString(this.font, hint, lx, y + 340, MUTED, false);
+            graphics.drawString(this.font, hint, lx, y + 364, MUTED, false);
         }
         super.render(graphics, mouseX, mouseY, partialTicks);
     }

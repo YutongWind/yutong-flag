@@ -306,17 +306,30 @@ public final class FlagService {
         return RequestResult.OK;
     }
 
-    /** Completion hook for an authenticated PNG upload. Only this new-image path is OP-gated. */
-    public static RequestResult assignUploadedImage(ServerPlayer player, ControlTarget target, String imageId) {
-        if (!validPlayer(player) || target == null || !ServerImageLibrary.ID.matcher(imageId).matches()) { return RequestResult.IMAGE_INVALID; }
+    /**
+     * Completion hook for an authenticated PNG upload. Only this new-image path is OP-gated.
+     * The captured image and the operator's staged appearance commit together, after all
+     * authorization/config checks have passed; a rejected transform never changes the image.
+     */
+    public static RequestResult assignUploadedImage(ServerPlayer player, ControlTarget target, String imageId, FlagTransform transform) {
+        if (!validPlayer(player) || target == null || transform == null || !ServerImageLibrary.ID.matcher(imageId).matches()) { return RequestResult.IMAGE_INVALID; }
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
         if (!rate(player, "upload apply " + target.pos())) { return RequestResult.RATE_LIMITED; }
         Access access = authorize(player, target);
         if (access.result() != RequestResult.OK) { return access.result(); }
+        RequestResult validation = FlagTransform.validate(transform.offsetX(), transform.offsetY(), transform.offsetZ(),
+                transform.scale(), transform.yaw(), transform.pitch(), transform.roll(), transform.waveAmplitude());
+        if (validation != RequestResult.OK) { return validation; }
         if (!ServerImageLibrary.exists(imageId)) { return RequestResult.IMAGE_INVALID; }
-        access.record().setImageId(imageId);
-        access.pole().setRecord(access.record());
-        syncEntity(access.level(), access.record());
+        FlagRecord record = access.record();
+        float limit = (float) FlagConfig.maxRotation();
+        record.setImageId(imageId);
+        record.setTransform(new FlagTransform(transform.offsetX(), transform.offsetY(), transform.offsetZ(),
+                transform.scale(), FlagTransform.normalizeAngle(transform.yaw(), limit),
+                FlagTransform.normalizeAngle(transform.pitch(), limit), FlagTransform.normalizeAngle(transform.roll(), limit),
+                transform.waveAmplitude(), transform.symmetry()));
+        access.pole().setRecord(record);
+        syncEntity(access.level(), record);
         notifyViewers(access.level(), target.pos(), player);
         return RequestResult.OK;
     }
