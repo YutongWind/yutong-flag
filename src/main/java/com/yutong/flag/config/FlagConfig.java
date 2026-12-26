@@ -19,6 +19,8 @@ public final class FlagConfig {
     public static final ForgeConfigSpec.DoubleValue MIN_MOVE_TIME = B.comment("单次移动允许的最短持续时间（秒）。").defineInRange("minMoveTime", 0.1, 0.01, 600.0);
     public static final ForgeConfigSpec.IntValue MAX_REQUESTS_PER_SECOND = B.comment("每名玩家每秒允许发送的最大控制请求数。").defineInRange("maxRequestsPerSecond", 5, 1, 100);
     public static final ForgeConfigSpec.BooleanValue DEBUG_LOGGING = B.comment("记录被拒绝的请求，便于排查问题。").define("debugLogging", false);
+    public static final ForgeConfigSpec.BooleanValue PERFORMANCE_PROBE = B.comment("性能诊断探针，默认关闭。客户端和服务端分别读取各自配置文件中的此项；开启后每约 5 秒向日志输出以 yutong-flag-probe 为记录器标识的汇总（帧间隔/服务端 tick、旗布提交耗时、远景与近景数量、LOD、收发包与图片处理）。只用于复现卡顿时取证，不改变渲染或同步逻辑。")
+            .define("enablePerformanceProbe", false);
 
     public static final ForgeConfigSpec.DoubleValue MAX_OFFSET = B.comment("每个世界坐标轴允许的最大绝对偏移量（格）。").defineInRange("maxOffset", 16.0, 0.0, 4096.0);
     public static final ForgeConfigSpec.DoubleValue MIN_SCALE = B.comment("旗面允许的最小等比缩放倍数。").defineInRange("minScale", 0.05, 0.001, 1.0);
@@ -48,6 +50,7 @@ public final class FlagConfig {
     public static double minMoveTime() { return MIN_MOVE_TIME.get(); }
     public static int maxRequestsPerSecond() { return MAX_REQUESTS_PER_SECOND.get(); }
     public static boolean debugLogging() { return DEBUG_LOGGING.get(); }
+    public static boolean performanceProbeEnabled() { return PERFORMANCE_PROBE.get(); }
     public static double maxOffset() { return MAX_OFFSET.get(); }
     public static double minScale() { return MIN_SCALE.get(); }
     public static double maxScale() { return MAX_SCALE.get(); }

@@ -37,6 +37,7 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         // One core has one cloth owner even if an old save still contains duplicate bound entities.
         // The lowest entity id is canonical; the same rule is used on every render pass and shadow pass.
         if (bound == null || !isCanonical(entity, bound)) { return; }
+        long probeStarted = ClientPerformanceProbe.beginNear();
         double originY = entity.getPosition(partialTicks).y;
         double renderY = entity.getRenderY(partialTicks);
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
@@ -54,6 +55,7 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
             poseStack.translate(0.0D, renderY - originY, 0.0D);
             drawn = this.shape.render(poseStack, buffers, entity.getImageId(), transform,
                     FlagViewState.nativeYawDegrees(entity.getFacing().getSerializedName()), waveSeconds, lodStep);
+            ClientPerformanceProbe.endNear(probeStarted, drawn, lodStep);
         } finally {
             poseStack.popPose();
         }

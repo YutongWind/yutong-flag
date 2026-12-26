@@ -18,11 +18,13 @@ public final class ClientSessionEvents {
         FlagWorldRenderer.clearSession();
         FlagWorldRenderer.resetRenderPolicy();
         ClientImageCache.clearPendingRequests();
+        ClientPerformanceProbe.clearSession();
     }
 
     @SubscribeEvent
     public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
         FlagWorldRenderer.clearSession();
         ClientImageCache.clearPendingRequests();
+        ClientPerformanceProbe.clearSession();
     }
 }

@@ -86,19 +86,35 @@ public final class FlagWorldRenderer {
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) { return; }
+        long probeStarted = ClientPerformanceProbe.beginFrame();
+        try {
+            renderDistant(event, probeStarted != 0L);
+        } finally {
+            ClientPerformanceProbe.endFrame(probeStarted);
+        }
+    }
+
+    private static void renderDistant(RenderLevelStageEvent event, boolean probe) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         if (level == null || minecraft.player == null) { return; }
         List<FlagViewState> states = VIEWS.forDimension(level.dimension().location().toString());
-        if (states.isEmpty()) { return; }
+        if (states.isEmpty()) {
+            if (probe) { ClientPerformanceProbe.recordFarScene(0, 0); }
+            return;
+        }
         MOTION.keySet().removeIf(id -> VIEWS.find(id) == null);
         int maxRenderDistance = RENDER_POLICY.effectiveDistance(FlagConfig.maxRenderDistance());
-        if (maxRenderDistance <= 0) { return; }
+        if (maxRenderDistance <= 0) {
+            if (probe) { ClientPerformanceProbe.recordFarScene(states.size(), 0); }
+            return;
+        }
 
         List<FlagEntity> trackedEntities = new ArrayList<>();
         for (Entity entity : level.entitiesForRendering()) {
             if (entity instanceof FlagEntity flag) { trackedEntities.add(flag); }
         }
+        if (probe) { ClientPerformanceProbe.recordFarScene(states.size(), trackedEntities.size()); }
 
         long now = System.nanoTime();
         Vec3 camera = event.getCamera().getPosition();
@@ -112,7 +128,10 @@ public final class FlagWorldRenderer {
             double dx = state.poleX() + 0.5D - camera.x;
             double dy = renderY - camera.y;
             double dz = state.poleZ() + 0.5D - camera.z;
-            if (!FlagRenderDistance.isWithin(dx, dy, dz, maxRenderDistance)) { continue; }
+            if (!FlagRenderDistance.isWithin(dx, dy, dz, maxRenderDistance)) {
+                if (probe) { ClientPerformanceProbe.recordFarOutOfRange(); }
+                continue;
+            }
             // Only the canonical tracked entity draws the near cloth. A stale
             // non-owner must not suppress this pass while that owner is not tracked.
             int trackedOwner = Integer.MAX_VALUE;
@@ -121,8 +140,12 @@ public final class FlagWorldRenderer {
                     trackedOwner = Math.min(trackedOwner, flag.getId());
                 }
             }
-            if (trackedOwner != Integer.MAX_VALUE) { continue; }
+            if (trackedOwner != Integer.MAX_VALUE) {
+                if (probe) { ClientPerformanceProbe.recordFarSkippedTracked(); }
+                continue;
+            }
             int lodStep = FlagRenderLod.stepForDistanceSquared(dx * dx + dy * dy + dz * dz);
+            if (probe) { ClientPerformanceProbe.recordFarPlaced(lodStep); }
             placements.add(new Placement(state, renderY, lodStep));
             farthestReach = Math.max(farthestReach, reachFromCamera(state, camera, renderY));
         }
@@ -157,9 +180,11 @@ public final class FlagWorldRenderer {
                 try {
                     poseStack.translate(state.poleX() + 0.5D - camera.x, placement.renderY() - camera.y,
                             state.poleZ() + 0.5D - camera.z);
-                    if (SHAPE.render(poseStack, buffers, state.imageId(), state.transform(),
+                    boolean submitted = SHAPE.render(poseStack, buffers, state.imageId(), state.transform(),
                             FlagViewState.nativeYawDegrees(state.facing()), waveSeconds,
-                            placement.lodStep())) { drew = true; }
+                            placement.lodStep());
+                    if (probe) { ClientPerformanceProbe.recordFarResult(submitted); }
+                    if (submitted) { drew = true; }
                 } finally {
                     poseStack.popPose();
                 }
@@ -217,4 +242,8 @@ public final class FlagWorldRenderer {
         double elapsedTicks = (now - sample.startNanos()) / NANOS_PER_TICK;
         return FlagMotion.sampleY(state.anchorY(), state.targetY(), state.remainingTicks(), elapsedTicks);
     }
+
+    static int probeEffectiveDistance() { return RENDER_POLICY.effectiveDistance(FlagConfig.maxRenderDistance()); }
+
+    static int probeViewCount() { return VIEWS.size(); }
 }

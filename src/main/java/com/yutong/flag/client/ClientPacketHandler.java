@@ -51,13 +51,20 @@ public final class ClientPacketHandler {
     }
 
     public static void handleImageChunk(ImageChunkPacket packet) {
-        ClientImageCache.handleChunk(packet);
+        long probeStarted = ClientPerformanceProbe.beginImageWork();
+        try {
+            ClientImageCache.handleChunk(packet);
+        } finally {
+            ClientPerformanceProbe.endImageWork(probeStarted);
+        }
     }
 
     public static void handleFlagView(FlagViewSyncPacket packet) {
+        ClientPerformanceProbe.countViewPacket(packet.present());
         FlagWorldRenderer.handleSync(packet);
     }
     public static void handleRenderSettings(RenderSettingsPacket packet) {
+        ClientPerformanceProbe.countRenderSettings();
         FlagWorldRenderer.handleRenderSettings(packet);
     }
 }

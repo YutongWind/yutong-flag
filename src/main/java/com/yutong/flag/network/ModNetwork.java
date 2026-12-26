@@ -8,6 +8,7 @@ import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.logic.FlagSnapshot;
 import com.yutong.flag.logic.RequestResult;
 import com.yutong.flag.logic.ServerImageLibrary;
+import com.yutong.flag.logic.ServerPerformanceProbe;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.api.distmarker.Dist;
@@ -59,7 +60,10 @@ public final class ModNetwork {
     public static void requestImage(ImageRequestPacket packet) { CHANNEL.sendToServer(packet); }
     public static void sendSync(ServerPlayer player, FlagStateSyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
     public static void sendGallery(ServerPlayer player, GallerySyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
-    public static void sendFlagView(ServerPlayer player, FlagViewSyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
+    public static void sendFlagView(ServerPlayer player, FlagViewSyncPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+        ServerPerformanceProbe.recordViewPacket(packet.present());
+    }
     public static void sendRenderSettings(ServerPlayer player, int maxRenderDistance) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new RenderSettingsPacket(maxRenderDistance)); }
 
     private static void client(NetworkEvent.Context context, Runnable runnable) {
@@ -156,6 +160,7 @@ public final class ModNetwork {
                     byte[] part = java.util.Arrays.copyOfRange(data, from, to);
                     CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new ImageChunkPacket(id, i, total, part));
                 }
+                ServerPerformanceProbe.recordImageRequest(total, data.length);
             } catch (java.io.IOException ex) { FlagService.debug("image {} could not be read", id); }
         });
     }

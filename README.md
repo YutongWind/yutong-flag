@@ -27,7 +27,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 | Java | **17** |
 | 安装位置 | 客户端与服务端都要安装同一版本 |
 
-当前版本：`0.1.0-r27`，模组 ID `yutong_flag`。网络协议为 `12`，**客户端与服务端必须同时更新**，不要与旧协议版本混用。升级前请备份世界和 `config/yutong_flag/`。
+当前版本：`0.1.0-r28`，模组 ID `yutong_flag`。网络协议为 `12`，**客户端与服务端必须同时更新**，不要与旧协议版本混用。r28 增加默认关闭的客户端/服务端性能探针，用于定位联机卡顿；不改变渲染和同步行为。升级前请备份世界和 `config/yutong_flag/`。
 
 ## 安装与构建
 
@@ -44,7 +44,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 ./gradlew build
 ```
 
-开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `0.1.0-r27` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
+开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `0.1.0-r28` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
 
 ## 快速上手
 
@@ -87,7 +87,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 
 ## 配置与图库位置
 
-配置与图片目录位于 `config/yutong_flag/`；玩法、权限和上传限制以服务端配置为准。当前 Forge 配置文件共 **20 项**中文说明（自动生成的 `#Range` 范围标签仍为英文；`maxRenderDistance` 默认 72，范围 0～1024，0 关闭独立远景通道）。**r27 起联机的远景绘制距离以服务端为准**：进入服务器时及服务端重载配置时，服务端把自己的值下发给在线客户端，覆盖其本地值。例如服务端设为 128，本地仍是 32 的客户端也会按 128 绘制。本地值只在单人游戏或未收到服务端设置时回退使用。已有 `config.toml` 保留各自保存的值；请修改**服务端**配置并重载或重启，不需要客户端手动填同一个数。旧文件可保留原注释；如需中文，先备份自定义值、删除旧文件重新生成，再恢复自定义值。完整配置表见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+配置与图片目录位于 `config/yutong_flag/`；玩法、权限和上传限制以服务端配置为准。当前 Forge 配置文件共 **21 项**中文说明（自动生成的 `#Range` 范围标签仍为英文；`maxRenderDistance` 默认 72，范围 0～1024，0 关闭独立远景通道；`enablePerformanceProbe` 默认 `false`）。**r27 起联机的远景绘制距离以服务端为准**：进入服务器时及服务端重载配置时，服务端把自己的值下发给在线客户端，覆盖其本地值。例如服务端设为 128，本地仍是 32 的客户端也会按 128 绘制。本地值只在单人游戏或未收到服务端设置时回退使用。已有 `config.toml` 保留各自保存的值；请修改**服务端**配置并重载或重启，不需要客户端手动填同一个数。旧文件可保留原注释；如需中文，先备份自定义值、删除旧文件重新生成，再恢复自定义值。完整配置表见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ```text
 config/yutong_flag/
@@ -101,11 +101,19 @@ config/yutong_flag/
 - 服务端最多保留 256 张规范图片；清除旗面或移出本地图库不会删除服务端缓存或管理员源文件。可随时删除自己确认不再需要的源文件，但建议先备份整个目录。
 - 客户端本地选图不会把任意本机路径、URL 或非 PNG 文件交给服务器应用；在单人或局域网中，各玩家仍以自己的客户端图库选择为准。
 
+### 联机卡顿取证：r28 性能探针
+
+`enablePerformanceProbe` 默认 `false`，客户端和服务端各自读取本地 `config/yutong_flag/config.toml`。先在**客户端和服务端两份配置**中都改为 `true`，重启游戏/服务器，复现联机升旗和多旗飘扬约 15～30 秒，再恢复 `false`。日志按 `yutong-flag-probe` 筛选（实际行内的记录器标签为 `[yutong-flag-probe/]`）：客户端位于游戏目录的 `logs/latest.log`（启用调试日志时以本次 `debug.log` 为准），专用服务端位于服务器的 `logs/latest.log`；只启用一端也可以得到该端的指标。
+
+- **客户端每约 5 秒**输出两行：生效远景半径、已加载视图、检测到的显卡/渲染模组，以及总帧率与帧时 `frameAvg/frameMax/slow`；`farPass` 是本模组远景旗布提交耗时，`near avgMesh/maxMesh` 是普通实体旗布提交耗时；`placed/drawn/missingTexture/skippedTracked/outsideRange/lod1/2/4/8` 区分有多少旗实际补画、缺纹理、被近距实体接管或因超距跳过；`net` 与 `imageWork` 分别记录视图/设置/图片包量、纹理上传次数和解码处理耗时。`gameTicks` 表示采样窗内客户端游戏时间推进，可与墙钟和网络更新对照。
+- **服务端每约 5 秒**输出一行：在线人数、目录旗数和配置半径；`tickRate`、`tickGapAvg/Max` 与 `slowGap>=60/100/250ms` 记录 tick 间隔/落后情况（正常 tick 基准是 50 ms，过载看门狗也以此为基准，故阈值是 60/100/250 ms，而不是客户端帧阈值）；`tickWorkAvg/Max` 是从 START 到 END 监听点的 tick 耗时区间，`viewTx` 是公开旗面状态实际广播，`imageRequests/Chunks/Bytes` 是实际图片响应。首个采样窗可能包含服务器启动抖动。
+- **怎么判读**：若总帧时间出现尖峰但 `farPass`、`near`、`imageWork` 都很小，应优先怀疑光影/显卡或其他客户端模组；若尖峰与 `imageWork/max`、`texturesUploaded` 或大量 `viewRx` 同步，才进一步查本模组建模、解码、同步或渲染兼容。若客户端帧率正常而服务端 `slowGap` 增长/`tickWorkMax` 很高，优先查服务端 MSPT；若服务端正常而仅客户端卡，按客户端各项定位。探针本身不修复渲染，也不记录玩家名、UUID 或坐标；关闭时不做采样和定时日志。详细日志字段与限制见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+
 ## 兼容性与注意事项
 
 - 仅面向 **Forge 1.20.1**；不要安装到 Fabric、NeoForge 或其他 Minecraft 版本。光影是否正确处理镂空旗面的阴影取决于光影包；本模组使用非透明的 alpha 裁切材质并保留实体阴影。
 - **远距绘制不加载区块**：核心和装饰方块仍是普通方块，受方块视距与光影影响；远处能看到的是已加载区块中旗帜的旗布、姿态、运动与随风动画。未加载区块不会被强制加载，远处显示也不保证被所有光影或第三方渲染模组兼容。
-- **限制的是独立远景通道**：`maxRenderDistance` 按相机到旗帜挂点（杆上旗面起点）的直线距离计算，边界包含在内，默认 72 格，范围 0～1024，0 关闭；超出后该通道不提交旗布、不估算其远投影范围、也不触发其纹理请求。被原版正常跟踪的附近旗帜仍走原实体渲染及阴影，其可见性由原版追踪距离、客户端设置和光影决定，不由此项额外截断。联机时服务端切换配置会在重载时广播新值，重连后也重新同步；离线时才使用本地值。r27 还对布面按距离分级采样：20 格内全细节，20～48 格约 1/4 顶点，48～96 格约 1/16，96 格及以上约 1/64；近处旗帜也使用同一距离分级，保留同一面料的贴图、UV、姿态、运动与阴影，仅简化波浪网格。若仍有卡顿，请同时检查客户端 FPS、光影、实体数量及服务端 MSPT；本次没有真实客户端帧率基准，不承诺消除所有卡顿。
+- **限制的是独立远景通道**：`maxRenderDistance` 按相机到旗帜挂点（杆上旗面起点）的直线距离计算，边界包含在内，默认 72 格，范围 0～1024，0 关闭；超出后该通道不提交旗布、不估算其远投影范围、也不触发其纹理请求。被原版正常跟踪的附近旗帜仍走原实体渲染及阴影，其可见性由原版追踪距离、客户端设置和光影决定，不由此项额外截断。联机时服务端切换配置会在重载时广播新值，重连后也重新同步；离线时才使用本地值。r27 还对布面按距离分级采样：20 格内全细节，20～48 格约 1/4 顶点，48～96 格约 1/16，96 格及以上约 1/64；近处旗帜也使用同一距离分级，保留同一面料的贴图、UV、姿态、运动与阴影，仅简化波浪网格。若仍有卡顿，请同时检查客户端 FPS、光影、实体数量及服务端 MSPT，并可用 r28 探针记录分项耗时；没有真实客户端帧率基准，不承诺消除所有卡顿，也不把联机卡顿直接归因于某一方。
 - 每面旗的持久化状态属于核心方块实体；绑定的控制盘、图片、姿态、运动状态与红石规则都会随存档保存。区块未加载时不会强制加载或误删系统的持久化记录。
 - 当前构建与自动测试结果、各版本功能与实机验证边界以 [DEVELOPMENT.md](DEVELOPMENT.md) 为准。遇到问题前先备份世界与配置；模组按“现状”提供，不对数据丢失或与其他模组/光影的兼容性作保证。
 
@@ -148,9 +156,9 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 | Java | **17** |
 | Installation | Install the **same version on both client and server** |
 
-Current version: `0.1.0-r27`, mod ID `yutong_flag`, network protocol `12`. Update client and server together; do not mix incompatible protocol versions. Back up your world and `config/yutong_flag/` before upgrading.
+Current version: `0.1.0-r28`, mod ID `yutong_flag`, network protocol `12`. Update client and server together; do not mix incompatible protocol versions. r28 adds opt-in client/server performance probes for multiplayer stutter investigation, with rendering and synchronization unchanged. Back up your world and `config/yutong_flag/` before upgrading.
 
-Place the mod JAR in the `mods/` directory on both sides and remove older `yutong-flag` JARs. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `0.1.0-r27` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
+Place the mod JAR in the `mods/` directory on both sides and remove older `yutong-flag` JARs. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `0.1.0-r28` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
 
 ### Quick start
 
@@ -191,9 +199,11 @@ Right-click the Flag Core to open its console, or right-click a bound remote pan
 
 ### Configuration, galleries, and compatibility
 
-Files live under `config/yutong_flag/`; gameplay, permission, and upload settings are authoritative on the server. Current r27 generates **20** Forge configuration comments in Chinese; automatically generated `#Range` labels remain English. **In r27 multiplayer, the server governs the distant draw range**: it sends its `maxRenderDistance` on login and whenever its config reloads, replacing the client's local value for that session. A client with local 32 therefore follows a server configured to 128. The local value is a fallback for singleplayer or when no server setting has arrived. Existing files keep their saved values; change the server's config and reload or restart it, with no need to match the number on every client. To regenerate comments, back up custom values, delete the old `config.toml`, let Forge regenerate it, then restore your values. `gallery/` holds optional administrator-provided `<source>.png` files and normalized `<sha256>.png` server cache files. An OP player imports a source in-game with `/flag gallery <source> [name]`; a dedicated server console cannot perform this local import. The source is retained while a normalized copy is separately stored, so seeing both files is expected. The local client gallery never copies into this directory. Default server cache capacity is 256 images; clearing flags or removing local entries never deletes server files.
+Files live under `config/yutong_flag/`; gameplay, permission, and upload settings are authoritative on the server. Current r28 generates **21** Forge configuration comments in Chinese; automatically generated `#Range` labels remain English. `enablePerformanceProbe` defaults to `false`. **In r27+ multiplayer, the server governs the distant draw range**: it sends its `maxRenderDistance` on login and whenever its config reloads, replacing the client's local value for that session. A client with local 32 therefore follows a server configured to 128. The local value is a fallback for singleplayer or when no server setting has arrived. Existing files keep their saved values; change the server's config and reload or restart it, with no need to match the number on every client. To regenerate comments, back up custom values, delete the old `config.toml`, let Forge regenerate it, then restore your values. `gallery/` holds optional administrator-provided `<source>.png` files and normalized `<sha256>.png` server cache files. An OP player imports a source in-game with `/flag gallery <source> [name]`; a dedicated server console cannot perform this local import. The source is retained while a normalized copy is separately stored, so seeing both files is expected. The local client gallery never copies into this directory. Default server cache capacity is 256 images; clearing flags or removing local entries never deletes server files.
 
-The mod targets **Forge 1.20.1** only, not Fabric, NeoForge, or other Minecraft versions. Persistent system state belongs to the core block entity and survives chunk unloads without force-loading. Whether a shader pack handles the cutout mesh correctly in its shadow pass depends on the pack; the mod retains non-translucent alpha-cutout rendering and normal entity shadows. **Distant rendering never force-loads chunks**: cores, bases, shafts, and finials remain ordinary blocks affected by block view distance and shader settings. The server sends the r27 distance limit, and a client cannot override it while connected. `maxRenderDistance` bounds only the extra distance-independent pass. It measures straight-line camera distance to the flag's attachment point, includes the boundary, defaults to 72 blocks, accepts 0–1024, and disables that pass at `0`. Beyond it, the pass submits no cloth, does not size its far projection for that flag, and requests no textures for it. The server's value overrides the local fallback in multiplayer; config reloads broadcast the new value, and reconnecting resynchronizes it. In r27, wave meshes also use distance tiers: full detail within 20 blocks, about 1/4 of the vertices at 20–48 blocks, about 1/16 at 48–96, and about 1/64 from 96 onward. Nearby flags use the same tiers; the same cloth texture, UVs, pose, movement, and shadows are kept, with the wave mesh simplified. Nearby flags tracked by vanilla still use the normal entity renderer and shadows, governed by vanilla tracking distance, client settings, and shaders. If stutter persists, also check client FPS, shaders, entity counts, and server MSPT. No real-client frame-rate benchmark is claimed. Compatibility with every shader pack or third-party renderer is not guaranteed. See [DEVELOPMENT.md](DEVELOPMENT.md) for test coverage and per-release verification boundaries. This is **not** an open-source license: see below.
+**r28 performance probes:** set `enablePerformanceProbe = true` in each side's own config (client and server), restart, reproduce the stutter for 15–30 seconds, then set it back to `false`. Both sides log approximately every five seconds under logger `yutong-flag-probe` (shown in log lines as `[yutong-flag-probe/]`) in their local `logs/latest.log` (or a debug log when debug logging is enabled); either side can be enabled alone. The client reports FPS, average/max frame time and slow-frame counts; `farPass` and `near avgMesh/maxMesh` time only the mod's cloth submission, while `placed/drawn/missingTexture/skippedTracked/outsideRange/lod…` break down the selected flags; `net`/`imageWork` cover packets, uploads and PNG processing. The server reports players, flag entries, effective radius, tick rate and spacing, `slowGap>=60/100/250ms`, START-to-END `tickWork`, view transmissions and image replies. A healthy server tick is 50 ms, so its outlier thresholds differ from client frame thresholds. Large total frame time with tiny cloth/image timings points away from this mod's mesh work; correlate spikes with `imageWork`, uploads or packet counts before blaming shaders, GC or networking. The first server window may include startup jitter. Probe logs contain no player names, UUIDs or coordinates and do not fix rendering by themselves; they are disabled by default.
+
+The mod targets **Forge 1.20.1** only, not Fabric, NeoForge, or other Minecraft versions. Persistent system state belongs to the core block entity and survives chunk unloads without force-loading. Whether a shader pack handles the cutout mesh correctly in its shadow pass depends on the pack; the mod retains non-translucent alpha-cutout rendering and normal entity shadows. **Distant rendering never force-loads chunks**: cores, bases, shafts, and finials remain ordinary blocks affected by block view distance and shader settings. The server sends the distance limit, and a client cannot override it while connected. `maxRenderDistance` bounds only the extra distance-independent pass. It measures straight-line camera distance to the flag's attachment point, includes the boundary, defaults to 72 blocks, accepts 0–1024, and disables that pass at `0`. Beyond it, the pass submits no cloth, does not size its far projection for that flag, and requests no textures for it. The server's value overrides the local fallback in multiplayer; config reloads broadcast the new value, and reconnecting resynchronizes it. Wave meshes also use distance tiers: full detail within 20 blocks, about 1/4 of the vertices at 20–48 blocks, about 1/16 at 48–96, and about 1/64 from 96 onward. Nearby flags use the same tiers; the same cloth texture, UVs, pose, movement, and shadows are kept, with the wave mesh simplified. Nearby flags tracked by vanilla still use the normal entity renderer and shadows, governed by vanilla tracking distance, client settings, and shaders. If stutter persists, use the r28 probes to record separate timings and also check client FPS, shaders, entity counts, and server MSPT. No real-client frame-rate benchmark is claimed. Compatibility with every shader pack or third-party renderer is not guaranteed. See [DEVELOPMENT.md](DEVELOPMENT.md) for test coverage and per-release verification boundaries. This is **not** an open-source license: see below.
 
 ### Feedback
 

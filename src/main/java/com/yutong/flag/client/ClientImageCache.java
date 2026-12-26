@@ -151,6 +151,7 @@ public final class ClientImageCache {
         ResourceLocation location = new ResourceLocation("yutong_flag", "dynamic/" + id);
         manager.register(location, texture);
         TEXTURES.put(id, new TrackedTexture(location, width, height));
+        ClientPerformanceProbe.countTextureUpload();
     }
 
     private static String sha256(byte[] bytes) throws Exception {

@@ -5,6 +5,7 @@ import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.logic.FlagWorldViews;
 import com.yutong.flag.logic.ServerImageLibrary;
+import com.yutong.flag.logic.ServerPerformanceProbe;
 import com.yutong.flag.network.ImageTransferManager;
 import com.yutong.flag.network.ModNetwork;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -34,10 +35,14 @@ public final class CommonEvents {
     }
 
     @SubscribeEvent
-    public static void onServerStopping(ServerStoppingEvent event) { FlagService.onServerStopping(); }
+    public static void onServerStopping(ServerStoppingEvent event) {
+        FlagService.onServerStopping();
+        ServerPerformanceProbe.clear();
+    }
 
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
+        ServerPerformanceProbe.clear();
         ServerImageLibrary.ensureGallery();
         FlagService.migrateLegacy(event.getServer());
         FlagService.reconcileLoaded(event.getServer());
@@ -45,7 +50,12 @@ public final class CommonEvents {
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) { ImageTransferManager.tick(event.getServer()); }
+        if (event.phase == TickEvent.Phase.START) {
+            ServerPerformanceProbe.beginTick(event.getServer(), System.nanoTime());
+        } else if (event.phase == TickEvent.Phase.END) {
+            ServerPerformanceProbe.endTick(System.nanoTime());
+            ImageTransferManager.tick(event.getServer());
+        }
     }
 
     @SubscribeEvent
