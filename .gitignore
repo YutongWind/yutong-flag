@@ -1,19 +1,25 @@
-# Gradle / IDE
+# Gradle / IDE / operating-system files
 .gradle/
 build/
 out/
 .idea/
+.vscode/
 *.iml
+.factorypath
 .classpath
 .project
 .settings/
 bin/
+.DS_Store
+Thumbs.db
 
-# Local run directory and generated verification artifacts
+# Local server, logs and historical verification output
 run/
 run-data/
 logs/
 *.log
 
-# Agent working plan (implementation and delivery are documented in README / DEVELOPMENT)
+# Private working notes, plans and local-only material
+/local/
+/开发对话.md
 PLAN.md
