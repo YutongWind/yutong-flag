@@ -1,11 +1,13 @@
 package com.yutong.flag.item;
 
+import com.yutong.flag.block.SpecialFlagBlockEntity;
 import com.yutong.flag.logic.ControlTarget;
 import com.yutong.flag.logic.FlagRecord;
 import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.network.ModNetwork;
 import com.yutong.flag.network.OpenControlGuiPacket;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,6 +18,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -51,8 +57,51 @@ public final class FlagControlPanelItem extends Item {
         ItemStack stack = player.getItemInHand(hand);
         if (!(stack.getItem() instanceof FlagControlPanelItem) || record == null) { return false; }
         setBinding(stack, record.id(), record.name());
+        player.getInventory().setChanged();
+        player.inventoryMenu.broadcastChanges();
         player.displayClientMessage(Component.translatable("message.yutong_flag.panel_bound", record.name()).withStyle(ChatFormatting.GREEN), true);
         return true;
+    }
+
+    /** Shift-right-click any tower piece to bind this held panel to its active core. */
+    @Override
+    public InteractionResult useOn(UseOnContext context) {
+        Player player = context.getPlayer();
+        if (player == null || !player.isShiftKeyDown()) { return InteractionResult.PASS; }
+        if (!(context.getLevel() instanceof net.minecraft.server.level.ServerLevel level)
+                || !(player instanceof ServerPlayer serverPlayer)) {
+            return InteractionResult.SUCCESS;
+        }
+        SpecialFlagBlockEntity core = findCore(level, context.getClickedPos());
+        if (core == null || !core.isActivated() || core.getRecord() == null
+                || !FlagService.isCoreStillValid(level, core.getBlockPos(), core)) {
+            return InteractionResult.FAIL;
+        }
+        return bindToCore(serverPlayer, context.getHand(), core.getRecord()) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+    }
+
+    /** Walk only through contiguous parts of a tower; unrelated blocks never resolve to a core. */
+    @Nullable
+    private static SpecialFlagBlockEntity findCore(net.minecraft.server.level.ServerLevel level, BlockPos clicked) {
+        BlockEntity direct = level.getBlockEntity(clicked);
+        if (direct instanceof SpecialFlagBlockEntity pole) { return pole; }
+        BlockState clickedState = level.getBlockState(clicked);
+        boolean base = clickedState.is(com.yutong.flag.registry.ModBlocks.FLAG_BASE.get());
+        boolean pole = clickedState.is(com.yutong.flag.registry.ModBlocks.FLAG_POLE.get());
+        boolean top = clickedState.is(com.yutong.flag.registry.ModBlocks.FLAG_TOP.get());
+        if (!base && !pole && !top) { return null; }
+        BlockPos cursor = clicked;
+        if (top) { cursor = cursor.below(); }
+        if (top || pole) {
+            while (level.getBlockState(cursor).is(com.yutong.flag.registry.ModBlocks.FLAG_POLE.get())) {
+                cursor = cursor.below();
+            }
+        }
+        BlockEntity candidate = level.getBlockEntity(cursor);
+        if (!(candidate instanceof SpecialFlagBlockEntity core)) { return null; }
+        // For a base click the only allowed relative position is directly below the core.
+        if (base && !clicked.equals(core.getBlockPos().below())) { return null; }
+        return core;
     }
 
     @Override

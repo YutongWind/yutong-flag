@@ -23,8 +23,8 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // r12: per-core redstone rules and core/panel control targets.
-    private static final String PROTOCOL = "6";
+    // r13: same target fields with signed panel hand and console rename messages.
+    private static final String PROTOCOL = "7";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;
@@ -43,6 +43,8 @@ public final class ModNetwork {
         CHANNEL.registerMessage(nextId++, FlagRedstonePacket.class, FlagRedstonePacket::encode, FlagRedstonePacket::decode, ModNetwork::handleRedstone, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(nextId++, FlagPanelBindPacket.class, FlagPanelBindPacket::encode, FlagPanelBindPacket::decode, ModNetwork::handlePanelBind, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(nextId++, FlagPanelBindResultPacket.class, FlagPanelBindResultPacket::encode, FlagPanelBindResultPacket::decode, ModNetwork::handlePanelBindResult, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, FlagRenamePacket.class, FlagRenamePacket::encode, FlagRenamePacket::decode, ModNetwork::handleRename, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextId++, FlagRenameResultPacket.class, FlagRenameResultPacket::encode, FlagRenameResultPacket::decode, ModNetwork::handleRenameResult, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendOpenGui(ServerPlayer player, OpenControlGuiPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
@@ -51,6 +53,7 @@ public final class ModNetwork {
     public static void sendUploadToServer(ImageUploadPacket packet) { CHANNEL.sendToServer(packet); }
     public static void sendRedstoneToServer(FlagRedstonePacket packet) { CHANNEL.sendToServer(packet); }
     public static void sendPanelBindToServer(FlagPanelBindPacket packet) { CHANNEL.sendToServer(packet); }
+    public static void sendRenameToServer(FlagRenamePacket packet) { CHANNEL.sendToServer(packet); }
     public static void requestImage(ImageRequestPacket packet) { CHANNEL.sendToServer(packet); }
     public static void sendSync(ServerPlayer player, FlagStateSyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
     public static void sendGallery(ServerPlayer player, GallerySyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
@@ -83,6 +86,17 @@ public final class ModNetwork {
     }
     private static void handlePanelBindResult(FlagPanelBindResultPacket packet, Supplier<NetworkEvent.Context> ctx) {
         client(ctx.get(), () -> ClientPacketHandler.handlePanelBindResult(packet));
+    }
+    private static void handleRenameResult(FlagRenameResultPacket packet, Supplier<NetworkEvent.Context> ctx) {
+        client(ctx.get(), () -> ClientPacketHandler.handleRenameResult(packet));
+    }
+    private static void handleRename(FlagRenamePacket packet, Supplier<NetworkEvent.Context> ctx) {
+        server(ctx, player -> {
+            RequestResult result = FlagService.renameByTarget(player, packet.target(), packet.newName());
+            FlagSnapshot snapshot = FlagService.snapshot(player, packet.target());
+            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new FlagRenameResultPacket(packet.target(), result, snapshot.name()));
+            sendResult(player, packet.target(), result, null);
+        });
     }
     private static void handleAction(FlagActionRequestPacket packet, Supplier<NetworkEvent.Context> ctx) {
         server(ctx, player -> {

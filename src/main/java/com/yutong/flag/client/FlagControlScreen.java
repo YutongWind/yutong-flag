@@ -6,6 +6,7 @@ import com.yutong.flag.logic.ControlTarget;
 import com.yutong.flag.logic.FlagRedstoneAction;
 import com.yutong.flag.logic.FlagRedstoneRule;
 import com.yutong.flag.logic.FlagGuiDraft;
+import com.yutong.flag.logic.FlagNameTable;
 import com.yutong.flag.logic.FlagSnapshot;
 import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.RequestResult;
@@ -15,6 +16,7 @@ import com.yutong.flag.network.ImageUploadPacket;
 import com.yutong.flag.network.ModNetwork;
 import com.yutong.flag.network.FlagRedstonePacket;
 import com.yutong.flag.network.FlagPanelBindPacket;
+import com.yutong.flag.network.FlagRenamePacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -40,6 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Server-authoritative console. Only a local PNG preview is optimistic; motion,
@@ -48,7 +51,7 @@ import java.util.regex.Pattern;
 @OnlyIn(Dist.CLIENT)
 public class FlagControlScreen extends Screen {
     private static final int PANEL_W = 600;
-    private static final int PANEL_H = 384;
+    private static final int PANEL_H = 360;
     private static final int BG = 0xF0131D2B;
     private static final int BORDER = 0xFF3D5675;
     private static final int ACCENT = 0xFFFF5D55;
@@ -107,6 +110,13 @@ public class FlagControlScreen extends Screen {
     private final List<EditBox> redstoneBoxes = new ArrayList<>();
     private EditBox panelNameBox;
     private Button bindPanelButton;
+    private boolean renaming;
+    private boolean renamePending;
+    private String renameName = "";
+    private EditBox renameBox;
+    private Button renameButton;
+    private Button renameConfirmButton;
+    private Button renameCancelButton;
 
     private static final class PendingUpload {
         final UUID transferId;
@@ -176,6 +186,28 @@ public class FlagControlScreen extends Screen {
         this.updateControls();
     }
 
+    public void applyRenameResult(RequestResult result, String currentName) {
+        if (!this.renaming) {
+            this.lastResult = result;
+            this.updateControls();
+            return;
+        }
+        this.renamePending = false;
+        this.lastResult = result;
+        if (result == RequestResult.OK) {
+            this.renaming = false;
+            this.renameName = currentName == null ? "" : currentName;
+            this.renameBox = null;
+            this.renameButton = null;
+            this.renameConfirmButton = null;
+            this.renameCancelButton = null;
+            this.rebuildWidgets();
+            return;
+        }
+        // A rejected rename, including NAME_TAKEN, leaves the typed text in place for correction.
+        this.updateControls();
+    }
+
     public void applyGallery(List<String> ids) {
         GALLERY_IDS = List.copyOf(ids);
         this.draft.updateGallery(GALLERY_IDS);
@@ -209,6 +241,23 @@ public class FlagControlScreen extends Screen {
                 b -> sendAction(FlagAction.RESET));
         this.refreshButton = addButton(x + 158, y + 154, 66, 18, "gui.yutong_flag.refresh",
                 b -> sendAction(FlagAction.REQUEST_STATE));
+        if (this.renaming) {
+            EditBox name = new EditBox(this.font, x + 14, y + 24, 124, 16,
+                    Component.translatable("gui.yutong_flag.rename"));
+            name.setMaxLength(32);
+            name.setValue(this.renameName);
+            name.setResponder(value -> this.renameName = value);
+            this.renameBox = name;
+            this.addRenderableWidget(name);
+            this.setInitialFocus(name);
+            this.renameConfirmButton = addButton(x + 142, y + 24, 46, 16,
+                    "gui.yutong_flag.rename_confirm", b -> submitRename());
+            this.renameCancelButton = addButton(x + 192, y + 24, 44, 16,
+                    "gui.yutong_flag.rename_cancel", b -> cancelRename());
+        } else {
+            this.renameButton = addButton(x + 178, y + 25, 58, 16,
+                    "gui.yutong_flag.rename", b -> startRename());
+        }
 
         int rx = x + 252;
         this.offsetXBox = transformBox(rx, y + 188, 76, 0);
@@ -262,14 +311,14 @@ public class FlagControlScreen extends Screen {
             this.rebuildWidgets();
         });
         if (this.panelHand >= 0) {
-            EditBox name = new EditBox(this.font, x + 14, y + 360, 294, 16, Component.translatable("gui.yutong_flag.panel.bind_hint"));
+            EditBox name = new EditBox(this.font, x + 14, y + 341, 294, 16, Component.translatable("gui.yutong_flag.panel.bind_hint"));
             name.setMaxLength(32);
             name.setHint(Component.translatable("gui.yutong_flag.panel.bind_hint").withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
             name.setValue(this.draft.panelName());
             name.setResponder(this.draft::setPanelName);
             this.panelNameBox = name;
             this.addRenderableWidget(name);
-            this.bindPanelButton = addButton(x + 316, y + 359, 140, 18, "gui.yutong_flag.panel.bind", b -> {
+            this.bindPanelButton = addButton(x + 316, y + 340, 140, 18, "gui.yutong_flag.panel.bind", b -> {
                 this.draft.setPanelName(name.getValue());
                 ModNetwork.sendPanelBindToServer(new FlagPanelBindPacket(this.panelHand, name.getValue()));
             });
@@ -371,6 +420,13 @@ public class FlagControlScreen extends Screen {
         this.refreshButton.active = this.pendingUpload == null;
         if (this.pageButton != null) { this.pageButton.active = this.pendingUpload == null; }
         if (this.bindPanelButton != null) { this.bindPanelButton.active = this.pendingUpload == null; }
+        if (this.renameButton != null) { this.renameButton.active = writable && !this.renaming; }
+        if (this.renameBox != null) {
+            boolean editable = writable && this.renaming && !this.renamePending;
+            this.renameBox.setEditable(editable);
+            if (this.renameConfirmButton != null) { this.renameConfirmButton.active = editable; }
+            if (this.renameCancelButton != null) { this.renameCancelButton.active = this.renaming; }
+        }
         this.chooseLocalButton.active = writable;
         this.uploadButton.active = writable && this.snapshot.canUpload()
                 && this.hasLocalPreview && this.localPngBytes != null;
@@ -431,6 +487,45 @@ public class FlagControlScreen extends Screen {
         }
         ModNetwork.sendToServer(new FlagActionRequestPacket(this.target,
                 (this.draft.moveUp() ? FlagAction.MOVE_UP : FlagAction.MOVE_DOWN).ordinal(), distance, duration));
+    }
+
+    private void startRename() {
+        if (!this.writable() || this.renaming) { return; }
+        this.renaming = true;
+        this.renamePending = false;
+        this.renameName = this.snapshot.name();
+        this.rebuildWidgets();
+    }
+
+    private void cancelRename() {
+        if (!this.renaming) { return; }
+        this.renaming = false;
+        this.renamePending = false;
+        this.renameBox = null;
+        this.renameButton = null;
+        this.renameConfirmButton = null;
+        this.renameCancelButton = null;
+        this.rebuildWidgets();
+    }
+
+    private void submitRename() {
+        if (!this.renaming || this.renamePending || this.renameBox == null) { return; }
+        String requested = this.renameName.trim();
+        if (!FlagNameTable.validName(requested)) {
+            this.lastResult = RequestResult.INVALID_PARAMS;
+            this.updateControls();
+            return;
+        }
+        if (requested.equals(this.snapshot.name())) {
+            this.lastResult = RequestResult.OK;
+            this.cancelRename();
+            return;
+        }
+        this.renameName = requested;
+        this.renamePending = true;
+        this.lastResult = RequestResult.OK;
+        ModNetwork.sendRenameToServer(new FlagRenamePacket(this.target, requested));
+        this.updateControls();
     }
 
     private void sendAction(FlagAction action) {
@@ -602,6 +697,21 @@ public class FlagControlScreen extends Screen {
         super.onClose();
     }
 
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (!this.redstonePage && this.renaming && this.renameBox != null) {
+            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                this.submitRename();
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                this.cancelRename();
+                return true;
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
     private static int panelX() {
         return Math.max(0, (Minecraft.getInstance().getWindow().getGuiScaledWidth() - PANEL_W) / 2);
     }
@@ -627,7 +737,16 @@ public class FlagControlScreen extends Screen {
 
         int lx = x + 14;
         String name = this.snapshot.name().isEmpty() ? "-" : this.snapshot.name();
-        graphics.drawString(this.font, tr("gui.yutong_flag.state.name") + ": " + name, lx, y + 29, VALUE, false);
+        if (!this.renaming) {
+            String prefix = tr("gui.yutong_flag.state.name") + ": ";
+            int available = Math.max(0, x + 170 - (lx + this.font.width(prefix)));
+            String visible = name;
+            if (this.font.width(visible) > available) {
+                visible = this.font.plainSubstrByWidth(visible,
+                        Math.max(0, available - this.font.width("…"))) + "…";
+            }
+            graphics.drawString(this.font, prefix + visible, lx, y + 29, VALUE, false);
+        }
         graphics.drawString(this.font, tr("gui.yutong_flag.state.activated") + ": "
                 + tr(this.snapshot.activated() ? "gui.yutong_flag.yes" : "gui.yutong_flag.no")
                 + "  |  " + tr("gui.yutong_flag.state.entity") + ": "
@@ -652,7 +771,7 @@ public class FlagControlScreen extends Screen {
         Component selectedAmount = this.amplitudeSlider.getMessage();
         graphics.drawString(this.font, selectedAmount, lx + 224 - this.font.width(selectedAmount),
                 y + 178, this.writable() ? VALUE : MUTED, false);
-        graphics.drawString(this.font, tr("gui.yutong_flag.wave_hint"), lx, y + 262, MUTED, false);
+        graphics.drawString(this.font, this.panelHand >= 0 ? panelStateHint() : tr("gui.yutong_flag.wave_hint"), lx, y + 262, MUTED, false);
 
         int rx = x + 252;
         label(graphics, rx, y + 176, "gui.yutong_flag.offset");
@@ -682,15 +801,19 @@ public class FlagControlScreen extends Screen {
                     + this.lastResult.name().toLowerCase(Locale.ROOT)));
             graphics.drawString(this.font, result, lx, statusY, OK_COLOR, false);
         }
-        String hint = this.panelHand >= 0
-                ? tr(this.bound && this.snapshot.name().isEmpty() ? "gui.yutong_flag.panel.stale"
-                : this.bound ? "gui.yutong_flag.panel.bound" : "gui.yutong_flag.panel.unbound")
-                : this.snapshot.allowed()
+        if (this.panelHand < 0) {
+            String hint = this.snapshot.allowed()
                     ? tr("gui.yutong_flag.server_note")
                     : tr("gui.yutong_flag.readonly_hint", tr("message.yutong_flag.result."
                             .concat(this.snapshot.reason().name().toLowerCase(Locale.ROOT))));
-        graphics.drawString(this.font, hint, lx, y + 340, MUTED, false);
+            graphics.drawString(this.font, hint, lx, y + 340, MUTED, false);
+        }
         super.render(graphics, mouseX, mouseY, partialTicks);
+    }
+
+    private String panelStateHint() {
+        return tr(this.bound && this.snapshot.name().isEmpty() ? "gui.yutong_flag.panel.stale"
+                : this.bound ? "gui.yutong_flag.panel.bound" : "gui.yutong_flag.panel.unbound");
     }
 
     private void renderRedstone(GuiGraphics graphics, int x, int y) {

@@ -14,6 +14,7 @@ public record OpenControlGuiPacket(ControlTarget target, FlagSnapshot snapshot, 
     }
 
     public static OpenControlGuiPacket decode(FriendlyByteBuf buf) {
-        return new OpenControlGuiPacket(ControlTarget.read(buf), FlagSnapshot.read(buf), buf.readBoolean(), buf.readUnsignedByte());
+        // -1 denotes a local core console; hands are 0 (main) and 1 (off hand).
+        return new OpenControlGuiPacket(ControlTarget.read(buf), FlagSnapshot.read(buf), buf.readBoolean(), buf.readByte());
     }
 }

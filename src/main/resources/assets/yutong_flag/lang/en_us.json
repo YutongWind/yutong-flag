@@ -109,7 +109,10 @@
   "gui.yutong_flag.redstone.applied": "Saved · %s; %s",
   "gui.yutong_flag.panel.bind_hint": "Enter a flag name; save empty to unbind",
   "gui.yutong_flag.panel.bind": "Bind / update panel",
-  "gui.yutong_flag.panel.bound": "Panel: bound (renaming the flag does not change its target)",
-  "gui.yutong_flag.panel.unbound": "Panel: not bound; enter a flag name to bind",
-  "gui.yutong_flag.panel.stale": "Panel: original flag is gone; enter a name to bind again"
+  "gui.yutong_flag.panel.bound": "Panel · bound",
+  "gui.yutong_flag.panel.unbound": "Panel · unbound — enter flag name",
+  "gui.yutong_flag.panel.stale": "Panel · flag gone — enter name to bind",
+  "gui.yutong_flag.rename": "Rename",
+  "gui.yutong_flag.rename_confirm": "OK",
+  "gui.yutong_flag.rename_cancel": "Cancel"
 }

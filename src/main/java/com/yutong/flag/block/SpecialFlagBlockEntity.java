@@ -109,8 +109,11 @@ public class SpecialFlagBlockEntity extends BlockEntity {
     private static int cellPower(Level level, BlockPos cell) {
         int maximum = 0;
         for (Direction direction : Direction.values()) {
-            maximum = Math.max(maximum, level.getSignal(cell, direction));
-            maximum = Math.max(maximum, level.getDirectSignal(cell, direction));
+            // Query the block next to this tower piece, not the piece itself. Its
+            // output toward the tower is the input signal for this cell.
+            BlockPos neighbor = cell.relative(direction);
+            maximum = Math.max(maximum, level.getSignal(neighbor, direction));
+            maximum = Math.max(maximum, level.getDirectSignal(neighbor, direction));
         }
         return maximum;
     }

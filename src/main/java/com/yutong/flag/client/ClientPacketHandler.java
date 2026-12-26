@@ -7,6 +7,7 @@ import com.yutong.flag.network.GallerySyncPacket;
 import com.yutong.flag.network.ImageChunkPacket;
 import com.yutong.flag.network.OpenControlGuiPacket;
 import com.yutong.flag.network.FlagPanelBindResultPacket;
+import com.yutong.flag.network.FlagRenameResultPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -33,6 +34,13 @@ public final class ClientPacketHandler {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.screen instanceof FlagControlScreen screen) {
             screen.applyPanelBindResult(packet.result());
+        }
+    }
+
+    public static void handleRenameResult(FlagRenameResultPacket packet) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof FlagControlScreen screen && screen.matches(packet.target())) {
+            screen.applyRenameResult(packet.result(), packet.currentName());
         }
     }
 

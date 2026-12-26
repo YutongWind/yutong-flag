@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "yutong_flag:textures/item/flag_control_panel.png"
+    "layer0": "yutong_flag:item/flag_control_panel"
   }
 }

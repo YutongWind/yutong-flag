@@ -109,7 +109,10 @@
   "gui.yutong_flag.redstone.applied": "当前已保存 · %s；%s",
   "gui.yutong_flag.panel.bind_hint": "输入 flag 名称，留空保存即解绑",
   "gui.yutong_flag.panel.bind": "绑定 / 更新控制盘",
-  "gui.yutong_flag.panel.bound": "控制盘：已绑定（不会因重命名而改变目标）",
-  "gui.yutong_flag.panel.unbound": "控制盘：尚未绑定，可输入名称绑定",
-  "gui.yutong_flag.panel.stale": "控制盘：原旗帜已失效，可输入名称重新绑定"
+  "gui.yutong_flag.panel.bound": "控制盘 · 已绑定",
+  "gui.yutong_flag.panel.unbound": "控制盘 · 未绑定，输入名称后绑定",
+  "gui.yutong_flag.panel.stale": "控制盘 · 旗帜已失效，可重新绑定",
+  "gui.yutong_flag.rename": "改名",
+  "gui.yutong_flag.rename_confirm": "确定",
+  "gui.yutong_flag.rename_cancel": "取消"
 }

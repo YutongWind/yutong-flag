@@ -339,7 +339,31 @@ public final class FlagService {
         if (result != RequestResult.OK) { return result; }
         record.rename(newName);
         pole.setRecord(record);
+        // Tooltip text is a cached copy, not ownership. Follow the UUID for every online holder.
+        for (ServerPlayer holder : level.getServer().getPlayerList().getPlayers()) {
+            boolean changed = false;
+            for (int slot = 0; slot < holder.getInventory().getContainerSize(); slot++) {
+                ItemStack stack = holder.getInventory().getItem(slot);
+                if (record.id().equals(FlagControlPanelItem.boundId(stack))) {
+                    FlagControlPanelItem.setBinding(stack, record.id(), newName);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                holder.getInventory().setChanged();
+                holder.inventoryMenu.broadcastChanges();
+            }
+        }
         return RequestResult.OK;
+    }
+
+    /** The console can rename a core or its UUID-matched held panel; OP stays required for commands only. */
+    public static RequestResult renameByTarget(ServerPlayer player, ControlTarget target, String newName) {
+        if (!validPlayer(player) || target == null) { return RequestResult.INVALID_PLAYER; }
+        if (!rate(player, "console rename " + target.pos())) { return RequestResult.RATE_LIMITED; }
+        Access access = authorize(player, target);
+        if (access.result() != RequestResult.OK) { return access.result(); }
+        return renameRecord(access.level(), access.pole(), access.record(), newName);
     }
 
     public static RequestResult renameLocal(ServerPlayer player, BlockPos pos, String newName) {
