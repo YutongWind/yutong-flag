@@ -9,6 +9,7 @@ import com.yutong.flag.network.OpenControlGuiPacket;
 import com.yutong.flag.network.FlagPanelBindResultPacket;
 import com.yutong.flag.network.FlagRenameResultPacket;
 import com.yutong.flag.network.FlagViewSyncPacket;
+import com.yutong.flag.network.RenderSettingsPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -55,5 +56,8 @@ public final class ClientPacketHandler {
 
     public static void handleFlagView(FlagViewSyncPacket packet) {
         FlagWorldRenderer.handleSync(packet);
+    }
+    public static void handleRenderSettings(RenderSettingsPacket packet) {
+        FlagWorldRenderer.handleRenderSettings(packet);
     }
 }

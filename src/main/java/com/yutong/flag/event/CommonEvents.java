@@ -1,10 +1,12 @@
 package com.yutong.flag.event;
 
 import com.yutong.flag.command.FlagCommand;
+import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.logic.FlagWorldViews;
 import com.yutong.flag.logic.ServerImageLibrary;
 import com.yutong.flag.network.ImageTransferManager;
+import com.yutong.flag.network.ModNetwork;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent;
@@ -27,6 +29,7 @@ public final class CommonEvents {
     public static void onPlayerLoggedIn(PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
             FlagWorldViews.syncAll(player);
+            ModNetwork.sendRenderSettings(player, FlagConfig.maxRenderDistance());
         }
     }
 

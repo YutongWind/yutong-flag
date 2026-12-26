@@ -2,6 +2,9 @@ package com.yutong.flag.logic;
 
 /** Distance policy for the distance-independent cloth pass. */
 public final class FlagRenderDistance {
+    /** Upper bound of the server-synchronised and local render settings. */
+    public static final int MAX_RENDER_DISTANCE = 1024;
+
     private FlagRenderDistance() { }
 
     /**

@@ -67,7 +67,12 @@ public class FlagEntity extends Entity {
     }
 
     public boolean isBoundTo(BlockPos pos) {
-        return this.hasBinding && this.boundX == pos.getX() && this.boundY == pos.getY() && this.boundZ == pos.getZ();
+        return this.isBoundTo(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /** Primitive-coordinate form used by render passes to avoid a per-flag BlockPos allocation. */
+    public boolean isBoundTo(int x, int y, int z) {
+        return this.hasBinding && this.boundX == x && this.boundY == y && this.boundZ == z;
     }
 
     /** The core position this visual belongs to, or null for an unbound/orphan entity. */

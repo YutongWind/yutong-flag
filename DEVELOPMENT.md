@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前发行版本：**0.1.0-r26**。用户确认 r25 的距离上限有效，但认为默认 32 格偏小，要求将 `maxRenderDistance` 默认值调到 **72 格**，并明确这是小改动、不需要冒烟。本版只调整生成的默认值、对应中文配置注释、默认边界测试、版本文档与成品；范围仍 **0～1024**，0 关闭独立远景通道，距离筛选、近远两路所有权与服务端实现不变。网络协议仍为 **11**，与 r25/r24/r23 线格式相同；不修改网络包、世界 NBT、命令、GUI、权限或红石。已有 `config.toml` 保存的值不会被默认值调整覆盖，需要时手动改为 72。按用户要求仅运行自动测试与完整离线构建，**未运行服务端冒烟，也未做真实客户端性能实测**，详见末尾 r26 记录。运行说明见 [README.md](README.md)，发布介绍见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利以 [LICENSE](LICENSE) 为准；以下 r04 需求对照及更早记录是历史实现，当前行为以 r26 与各节明确标注的取代关系为准。
+当前发行版本：**0.1.0-r27**。用户反馈联机把服务端距离设为 128 仍只按本地的 32 绘制，且飘扬动画仍很卡，并附本次客户端日志。核对日志实际加载的是 r25；r27 把联机远景距离改为**服务端权威**，登录及服务端重载配置时通过新增设置包下发，本地值只作离线回退。同时新增纯 `FlagRenderLod` 距离分级网格，远处降低采样和提交顶点，近远绘制者统一使用分级并减少每帧临时坐标分配。网络协议由 **11** 升为 **12**，两端必须同时更新；不修改服务端逐 tick 运动、区块加载、NBT、命令、GUI、权限或红石。已通过 **98 项**自动测试、离线完整构建和 100 tick 专用服务端冒烟；**没有真实客户端配置往返或帧率实测，也没有对用户光影环境作归因**，详见末尾 r27 记录。运行说明见 [README.md](README.md)，发布介绍见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利以 [LICENSE](LICENSE) 为准；以下较早记录是历史实现，当前行为以 r27 及各节明确标注的取代关系为准。
 
 ## r04 需求对照
 
@@ -41,6 +41,7 @@
 - r24：`logic/FlagRedstoneSampling` 为纯 Java 算术，`basePower(regular,below)` 合并底座自身六面普通信号与正下方朝上的普通信号，`linkedPower(core,base)` 取核心输入与可选底座输入的最大值并限制在 0～15。`SpecialFlagBlockEntity.measurePower` 仍由核心 BE 统一采样与边沿判断：只有 `core.below()` 是 `ModBlocks.FLAG_BASE` 时才读取该底座的 `surroundingPower` 与 `base.below()` 的朝上信号；否则底座输入为 0。不是分别触发、不新增底座 BE/ticker、不向相邻方块广播电源，装饰拆除不释放核心；删除正在供能的联动底座可使合并输入回零。`FlagRedstoneRule` 仅更新注释，线格式、NBT、GUI 与配置不变。详见末尾 r24 记录。
 - r25：`logic/FlagRenderDistance.isWithin(dx,dy,dz,maxRenderDistance)` 是纯 Java 球距离判定，拒绝非有限/溢出偏移，非正上限一律关闭，边界包含在内。`client/FlagWorldRenderer` 每帧读取本地 `FlagConfig.maxRenderDistance()`；非正直接返回，对状态用当前 `renderY` 到相机中心的直线距离筛选，只有半径内且没有规范跟踪实体的旗才加入 `Placement`。因此超限旗不进入 `reachFromCamera`、不触发纹理下载、不估算绘制范围或扩大投影，也不调用 `FlagShapeRenderer`。它不取消对公开状态的遍历或运动插值，不改变服务端 tick、网络同步、核心/底座/杆身方块渲染或近处 `FlagEntityRenderer`/阴影。`FlagConfig` 新增第 20 项 `maxRenderDistance`，COMMON 配置；联机各客户端读各自本地文件。详见末尾 r25 记录。
 - r26：仍使用同一 `FlagRenderDistance.isWithin` 与 `client/FlagWorldRenderer` 筛选路径，只把 `FlagConfig.MAX_RENDER_DISTANCE` 的 Forge 生成默认值由 32 改为 72，范围与读取/重载行为不变。默认边界测试同步为 72，并保留任意正半径（含 32、1024）的纯函数测试；没有新增服务端发送、实体追踪或渲染分支。
+- r27：`logic/FlagRenderPolicy` 保存有效服务端上限（0～1024）并决定生效半径，离线才回退本地值；`network/RenderSettingsPacket` 与 `event/ConfigEvents` 完成登录及重载下发，`ModNetwork` 协议升 `12`；`logic/FlagRenderLod`、`FlagSoftWave` 的 step 重载与 `FlagShapeRenderer` 按距离用全细节或约 1/4、1/16、1/64 顶点；`FlagEntityRenderer` 与 `FlagWorldRenderer` 共用分级，唯一性扫描和绑定检测去掉每帧临时对象，保留单旗所有权、远投影/雾、贴图与普通运动。
 - `logic/FlagConfig`、`config/yutong_flag/config.toml`：配置与库同根。运行时生成的配置在开发目录 `run/config/yutong_flag/`。
 
 ## 状态与同步约定
@@ -64,10 +65,11 @@
 - r23/r24：网络协议仍为 `11`，r23 已把 `FlagViewSyncPacket` 等既有包随核心统一所有权调整到该协议；r24 只改变服务端核心采样算术与文案，不增删包、不改字段或顺序，r24 成品沿用协议 `11`。不能把 r24 与协议 `10` 或更早版本混用；建议双端安装同一 r24 成品。
 - r25：协议仍为 `11`，线格式与 r24/r23 相同；只新增一个本地客户端渲染配置，不修改世界显示状态的广播条件、携带字段、NBT 或服务端玩法权限。r25 可与协议 11 的 r24/r23 通信，但推荐双端同用 r25。远景半径是各客户端渲染预算，不能由服务端配置文件强制远程客户端执行。
 - r26：协议仍为 `11`，不修改 r25 的距离筛选与 r23/r24 的同步、核心或红石。只是本地配置的生成默认值改为 72，并同步注释/测试/文档/版本；已有配置文件中的数值保留，不会自动迁移到 72。
+- r27：协议升为 `12`。新增第 15 个 S2C 包 `RenderSettingsPacket`，登录和配置重载时由服务端下发整数 `maxRenderDistance`；客户端只在有效范围更新权威覆盖，退出会话清除，避免下一次登录前沿用旧服设置。它与公开旗面视图、授权快照、NBT、命令和核心逻辑分离；r27 不能与协议 11 或更早的客户端/服务端混用。
 
 ## 配置、资源与安全边界
 
-- 主配置 20 项：8 项基础运动/权限/调试 + `maxOffset`、`minScale`、`maxScale`、`maxRotationDegrees`、`maxImageUploadBytes`、`maxImageDimension`、`maxImagePixels`、`storedImageMaxDimension`、`maxGalleryImages`、`minWaveAmplitude`（默认 0，范围 0～4）、`maxWaveAmplitude`（默认 2，范围 0～4）、r25 引入的 `maxRenderDistance`（**r26 默认 72 格**，范围 0～1024，0 关闭独立远景通道；只限制客户端额外远景布面，不截断原版跟踪的近距实体，由各客户端本地读取）。已有配置文件保留已存值，新默认值只用于未显式保存该项的配置。Forge 重载可能让边界小于已存记录幅度；显示安全读取不崩溃，重新提交/仅调幅度时按服务端当前范围校验，命令静默返回 0。
+- 主配置 20 项：8 项基础运动/权限/调试 + `maxOffset`、`minScale`、`maxScale`、`maxRotationDegrees`、`maxImageUploadBytes`、`maxImageDimension`、`maxImagePixels`、`storedImageMaxDimension`、`maxGalleryImages`、`minWaveAmplitude`（默认 0，范围 0～4）、`maxWaveAmplitude`（默认 2，范围 0～4）、r25 引入的 `maxRenderDistance`（**默认 72 格**，范围 0～1024，0 关闭独立远景通道）。**r27 起联机以服务端配置为准**：服务端登录下发并由配置重载事件再次广播，覆盖客户端此次会话的本地回退值；本地值只用于单人游戏或尚未收到服务端设置时。它只限制独立远景布面，不截断原版跟踪的近距实体。已有配置文件保留已存值，新默认值只用于未显式保存该项的配置。Forge 重载可能让边界小于已存记录幅度；显示安全读取不崩溃，重新提交/仅调幅度时按服务端当前范围校验，命令静默返回 0。
 - 默认上传/源 PNG ≤8 MiB、解码宽高 ≤4096、像素 ≤16,777,216；规范最长边 1024（配置最大 2048）。r15 客户端原生多选后不按扩展名筛选，逐个做文件大小（客户端预览上限 64 MiB）、PNG 魔数、可解码尺寸和像素（客户端预览上限 67,108,864 像素）检查，以便宽限预览本机图片；服务端独立按实际配置完整校验且是唯一决定入库/应用的权威。因此本机预览成功不保证超限图能通过服务端上传。
 - 规范化不放大，只等比缩小；保留原始画布、透明留边、alpha 256 级。保证整图不裁剪不拉伸。库以规范化后字节的 SHA-256 命名，同图去重；规范名之外文件不列为图库可选条目，`/flag gallery` 只接受单个安全基名，检查父目录确为目标库、普通文件、大小、PNG 真格式后入库。
 - 管理员源文件导入后保留原文件；规范文件留在同一 gallery 目录。客户端“服务端图库”只接收 hash ID 列表，再按 ID 请求读取；不存在任意文件读/外网 URL。r15 的“本地图库”完全不同：只在客户端会话保存用户亲自在原生对话框选中的本机路径和当前预览，不将路径发往服务端、不列服务端目录，也不复制图片到任意目录；上传完成后服务端仍按原规则生成/去重一个规范哈希文件。
@@ -121,6 +123,8 @@
 | r25 `logicTest` / `build` | 显式 JDK 17 离线单 worker `logicTest` 退出码 0，**BUILD SUCCESSFUL in 9s**，92/92 通过；完整 `build` 退出码 0，**BUILD SUCCESSFUL in 9s**，92 found / 92 successful / 0 failed，成品 **252,636 字节 / 150 条目**，详见末尾 r25 记录 |
 | r25 `runServer` | 最终源码离线单 worker 退出码 0，**BUILD SUCCESSFUL in 26s**，`Done (2.601s)!`，100 tick 后停服并保存三个维度；`latest.log` 8,913 字节，`Exception|ERROR` 匹配 0；生成配置核对 `maxRenderDistance = 32`、范围 0～1024，详见末尾 r25 记录 |
 | r26 `build` | 显式 JDK 17 离线单 worker 退出码 0，**BUILD SUCCESSFUL in 11s**，21 个测试容器成功、**92 found / 92 successful / 0 failed**；成品 **252,636 字节 / 150 条目**，仅改默认值与相关文档，**用户要求不冒烟**，详见末尾 r26 记录 |
+| r27 `logicTest` / `build` | 显式 JDK 17 离线单 worker `logicTest` 退出码 0，**BUILD SUCCESSFUL in 7s**，**98 found / 98 successful / 0 failed**；完整 `build` 退出码 0，**BUILD SUCCESSFUL in 9s**，98/98 通过，22 个容器成功，成品 **257,983 字节**，详见末尾 r27 记录 |
+| r27 `runServer` | 最终源码离线单 worker 退出码 0，**BUILD SUCCESSFUL in 26s**，`Done (2.547s)!`，100 tick 后正常停服并保存三个维度；`latest.log` 8,606 字节，关键行无异常，Java 进程已退出。只是专用服务端加载/保存烟测，不是性能或真实配置往返验收，详见末尾 r27 记录 |
 
 以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
@@ -146,10 +150,12 @@
 - **r24 验收边界与已知范围**：用户确认 r23 后指出底座红石接收被一并移除，要求只恢复底座的接收能力，使核心和紧贴其下的底座都能作为输入。r24 的自动验证是纯算术/零交叉规则回归、编译、完整构建、成品类与资源核对及专用服务端冒烟；**未在真实 Forge 世界自动布置红石回路，也未开客户端手动测试**。应备份世界后实机确认：带或不带装饰时核心六面输入；仅紧贴正下方的底座接收侧面/上方的供能方块，以及底座下方红石线经朝上信号给底座；底座单独供电能触发上升沿，核心供电持续期间再给底座供电不重复触发上升沿；两处都断电才回零并允许下一次触发；拆除或更换供能底座、拆除核心及持续供电/零间电平变化符合规则；“重置”只移动旗面不重置边沿状态。纯函数测试不能替代真实方块更新顺序、信号强度或 NBT 重载测试，旧存档规则仍由核心保存。
 - **r25 验收边界与已知范围**：本版结论来自静态代码审阅、纯距离函数回归、编译/打包和服务端开发冒烟，**没有对用户的服务端做 JFR/Spark/MSPT 采样，也没有真实 OpenGL 客户端性能实测**。默认 32 格只限制独立远景补画的球半径（相机到当前渲染的旗面挂点），不限制原版跟踪的近距实体；联机时读取各客户端自己的配置，专用服务端修改同名项不会限制玩家。超距仍在每帧遍历轻量状态并对移动状态采样高度，但不会构建/提交其布面、请求纹理或扩大远投影；服务端仍向在线客户端同步轻量显示描述，半径本身不会减少登录/更新数据包。若单人或联机仍卡，请用实际 F3 FPS、光影/实体负载、服务端 MSPT 或 spark 等定位，不要仅凭动画迟缓判定为服务端逐帧绘制；未对所有光影/第三方渲染器作兼容保证。
 - **r26 验收边界**：本版只修改新配置默认值及其测试/注释/版本/文档，92 项测试与离线构建通过。按用户“这是小改动、不用冒烟”的要求，**未运行服务端冒烟或真实客户端**，因此不声称已观察生成的新文件实际值或默认 72 格的游戏内画质/性能；默认值由 Java 常量与自动测试核对。既有配置文件保留原值，升级不会自动从 32 改到 72；需要新默认效果时手动修改自己的客户端配置。没有服务端数据采样或帧率基准，也不改变 r25 的客户端预算/性能边界。
+- **r27 验收边界**：已对服务端权威距离、非法值与离线回退、LOD 档位/顶点计数/采样一致性和缓冲区边界作纯逻辑回归，编译打包和专用服务端冒烟成功；**未用真实 Forge 客户端验证登录及 `/reload`/配置重载的端到端画面变化，未测客户端 FPS、GPU 帧时间或服务端 MSPT**。用户日志可确认此次运行加载 r25，不能据此断言所有卡顿均由本模组造成；Oculus、Embeddium、Distant Horizons 等同时加载时，光影/渲染兼容与性能应以隔离测试为准。网速/上传、实体与方块负载、客户端原版追踪范围等仍需分别排查；LOD 是降低网格成本，不保证消除卡顿。
 
 ## 版本与发布记录
 
 - **0.1.0-r26**：将客户端独立远景绘制的 `maxRenderDistance` 生成默认值由 32 格提高到 **72 格**，范围仍 0～1024、0 关闭；筛选、服务端、近距实体、GUI/命令/红石/NBT 均不变，协议仍 `11`。92 项自动测试通过，离线完整构建成功；按用户要求不跑冒烟，已有配置保留原值，详见末尾 r26 记录。
+- **0.1.0-r27**：联机远景半径改为服务端权威，登录与配置重载下发，本地值仅离线回退；按距离使用全细节/约 1/4、1/16、1/64 顶点波浪网格，近远路径统一分级并减少临时分配。协议升 `12`，双端必须同用 r27。98 项测试通过，离线构建和 100 tick 专用服务端冒烟成功，真实客户端性能未实测，详见末尾 r27 记录。
 - **0.1.0-r25**：针对远景动画卡顿给独立世界空间旗布通道加本地可配置上限 `maxRenderDistance`，默认 32 格、范围 0～1024，0 关闭；超距不建布面、不请求贴图、不扩大远投影，近距原版实体路径与服务端同步机制保持。协议仍 `11`，只新增客户端读取的 COMMON 配置项，不改 NBT/权限/命令/GUI。92 项自动测试通过，完整构建与 100 tick 服务端冒烟成功并核对生成默认值；无真实客户端性能基准，详见末尾 r25 记录。
 - **0.1.0-r24**：保留 r23 核心独立系统与单旗绘制，仅恢复底座红石输入。直接紧贴核心正下方的 `flag_base` 读取自身六面及正下方朝上的信号，与核心六面取最大值，合并为同一路输入共用一次零交叉边沿检测；不恢复整塔聚合，不新增底座 BE/独立规则/配置/NBT/网络包。协议仍 `11`，与 r23 线格式相同，建议双端更新 r24。88 项测试通过，完整构建与 100 tick 专用服务端冒烟成功；真实世界红石连接尚待手工验收，详见末尾 r24 记录。
 - **0.1.0-r23**：修复升旗双旗：近距每个核心只由一个规范旗面实体负责旗布和阴影，统一用原版位置插值，远通道仅在规范近距实体未追踪时补一面；服务端创建、加载、同步时选留一个绑定实体并清理重复。旗帜系统收敛为核心：放下即建立并生成旗面，无需四段塔形、下界之星或激活；底座/普通杆/顶饰纯装饰，破坏装饰不影响核心；只有核心承载、保存、释放完整系统；红石只采样核心六邻，远程盘只绑定核心。协议由 `10` 升到 `11`，两端须同时更新。85 项测试通过，最终完整构建、100 tick 专用服务端冒烟与成品解包通过；真实光影客户端升旗验证尚待实机，详见末尾 r23 记录。
@@ -550,3 +556,15 @@ r14 已交付后，用户基于核心控制台截图与服务端 `gallery` 目�
 - **实际测试与构建**：显式 `JAVA_HOME` 指向 JDK 17，进程级 `JAVA_TOOL_OPTIONS='-Duser.language=en -Duser.country=US -Dnet.minecraftforge.gradle.check.certs=false'`，直接运行项目 wrapper `build --offline --no-daemon --no-watch-fs --console=plain --max-workers=1`，退出码 0，**BUILD SUCCESSFUL in 11s**；**92 tests found / 92 tests successful / 0 failed，21 个容器成功、0 失败**（Gradle 专用 `test` 任务仍按项目惯例 SKIPPED，自动测试由 `logicTest` 执行报告）。未 clean，保留 r01 起历史 jar。
 - **成品核对**：`build/libs/yutong-flag-0.1.0-r26.jar`，**252,636 字节 / 150 条目**，SHA-256 `1A5E16936A18688596B2EAAD580EDDB8570D79952A58223EC88F4BFEB632FB49`。解包确认 MANIFEST `Implementation-Version: 0.1.0-r26`；`mods.toml` 为 `modId="yutong_flag"`、`version="0.1.0-r26"`、`displayName="Yutong's Flag"`、`authors="YuTong_wind"`、个人许可 1.0、既有 GitHub 项目与问题链接、Forge `[47,)`、Minecraft `[1.20.1,1.21)`。
 - **验证边界**：遵循用户要求**不运行冒烟**，不声称已启动 r26 服务端、已实机检查远距旗布或生成一份新的默认配置。默认常量由生产源码、自动断言和成品版本核对；已有用户配置的实际值仍以对方磁盘为准。此次没有新的性能测量、MTR/光影客户端测试或服务端 MSPT 采样。
+
+## r27 服务端权威远景距离与自适应飘扬网格（2026-12-26）
+
+- **反馈与日志核对**：用户报告服务端设置 128 格而客户端仍按 32 格，且飘扬动画卡顿，并提供本次客户端 debug 日志和 latest 日志。日志显示实际加载的是 **r25**，不是 r26；r25 的半径只读本地配置，因此服务端改值不会自动影响客户端。日志的模组加载列表包含 Oculus、Embeddium、Distant Horizons 等；本代理只据日志核对运行环境，不把卡顿武断归因于其中任一渲染模组，也不声称完成了真实客户端性能测试。
+- **服务端权威设置**：新增纯 Java `logic/FlagRenderPolicy`：`acceptServerLimit(int)` 仅接受 0～1024 的有效值，拒绝越界时保留旧值；`effectiveDistance(int localFallback)` 优先使用有效服务端值，未收到时回退到本地配置。r27 在 `CommonEvents.onPlayerLoggedIn` 已同步旗面视图后向该玩家发送服务端当前 `FlagConfig.maxRenderDistance()`；`ConfigEvents` 监听 Forge `ModConfigEvent.Reloading`，仅在主配置重载且服务端在运行时向全部在线玩家广播新值。客户端 `FlagWorldRenderer` 每帧用生效值筛选，退出清理服务端覆盖，下一次登录及重连重新同步。专用服务端现在的数值会覆盖远程客户端本地值，例如服务端 128、本地 32 实际使用 128；服务端 0 可关闭所有在线客户端的独立远景通道。单人/离线仍以本地配置为准；已有 `config.toml` 不被改写，修改服务端文件后需重载或重启才发送新值。
+- **独立设置包**：新增 `network/RenderSettingsPacket(int maxRenderDistance)`，编码仅一个 VarInt。`ModNetwork.PROTOCOL` 由 `11` 升为 `12`，该包注册为第 15 个 S2C 包，由 `ClientPacketHandler` 转交 `FlagWorldRenderer.handleRenderSettings`。它不是客户端上报值，不授予客户端改服务端的权限，也不改变旗面显示快照或授权控制包；两端必须同用 r27。`FlagConfig.MAX_RENDER_DISTANCE` 仍为 20 项配置之一，默认 72、范围 0～1024，中文注释改为说明联机以服务端为准、本地仅离线回退。
+- **减少飘扬网格开销**：新增纯 Java `logic/FlagRenderLod`，按到主相机的距离平方分档：20 格内 `step=1`，达到 20 格用 2，达到 48 格用 4，达到 96 格用 8；NaN/负值/未知步长安全回退 1。全网格 33×25=825 个采样点、768 个四边形、3072 顶点；step2 为 17×13=221 点/192 四边形/768 顶点，step4 为 9×7=63 点/48 四边形/192 顶点，step8 为 5×4=20 点/12 四边形/48 顶点。分别保留约 1、1/4、1/16、1/64 顶点，四档是离散简化而非远近不同布料模型。`FlagSoftWave` 新增 `gridStep`、顶点/行列计数及带级距的 `fillGrid` 重载，每隔 step 选同一排布公式的原顶点，旧重载继续等同 step1，波形公式、固定杆侧、相位和幅度均不变。`FlagShapeRenderer` 新重载用紧凑采样数组写对应 UV；同一贴图、姿态、镜像、裁切材质与亮暗计算保留。
+- **近远统一与所有权**：`FlagEntityRenderer` 用相机到规范近距实体挂点的距离平方选同一分级，保留普通阴影。`FlagEntityRenderer` 的唯一性扫描改为单遍选择最小存活实体 ID，避免每帧构造候选列表；`FlagWorldRenderer` 以 Primitive 坐标绑定检查替代为每面旗创建 `BlockPos`，`FlagEntity` 增加对应 `isBoundTo(int,int,int)`。远距通道仍只绘有效半径内未被规范近距实体跟踪的加载旗布，保留 r23 防双画、r24 红石及既有投影扩展/雾参数恢复。未改服务端逐 tick 移动、网络动画频率、实体追踪范围、区块加载、纹理格式、NBT、命令、GUI、权限或依赖。
+- **新增回归**：`src/test/java/com/yutong/flag/logic/FlagRenderBudgetTest.java` 共 6 项，覆盖服务器 128 覆盖本地 32/72、服务器 0 关闭、清除覆盖回退本地、越界服务端值忽略且保留旧有效值、LOD 阈值和非法输入、各档采样/四边计数、粗档采样位置/法线/亮度与全细节一致（误差不超过 1e-6），以及紧凑数组不足安全抛错。全项目由 92 增至 **98 项通过**，都是纯逻辑/编码/数学测试，不等于真实 OpenGL 或网络端到端测试。
+- **实际测试与构建**：显式 `JAVA_HOME` 指向 JDK 17，进程级 `JAVA_TOOL_OPTIONS='-Duser.language=en -Duser.country=US -Dnet.minecraftforge.gradle.check.certs=false'`，项目 wrapper 离线单 worker。`logicTest` 退出码 0，**BUILD SUCCESSFUL in 7s**，98 found / 98 successful / 0 failed；完整 `build` 退出码 0，**BUILD SUCCESSFUL in 9s**，10 个任务中 5 执行、5 最新，98/98 通过，22 个测试容器成功、0 失败。成品 `build/libs/yutong-flag-0.1.0-r27.jar`，**257,983 字节 / 154 条目**，SHA-256 `F6211BEA0E829D84C6054FA7E08A4826B7BF9DB880F9926A6A699C077334F76F`。实际解包核对 MANIFEST `Implementation-Version=0.1.0-r27`，`mods.toml` 的 `modId="yutong_flag"`、`version="0.1.0-r27"`、显示名、作者、个人许可、GitHub 项目/反馈地址及 Forge/Minecraft 依赖；新 `FlagRenderPolicy`、`FlagRenderLod`、`RenderSettingsPacket`、`ConfigEvents` 与两渲染器类均在成品。保留旧 jar，未执行 clean。
+- **专用服务端冒烟**：同一显式 JDK 17、离线单 worker 执行 `runServer -PsmokeTicks=100`，退出码 0，**BUILD SUCCESSFUL in 26s**，`Done (2.547s)!`，100 tick 后开发停服逻辑保存 overworld/the_nether/the_end。`run/logs/latest.log` 8,606 字节，关键行无 ERROR/Exception，模组正常加载；冒烟进程已退出，无 Java 残留。这个烟测只证明服务端能启动、初始化与保存，不含真实玩家连接，不证明登录/重载包到达客户端或动画帧率变化。
+- **验收边界**：没有在用户实际服务器上采集 MSPT/Spark/JFR，也没有真实客户端画面/FPS/GPU 基准；服务端权威距离的端到端实机画面及重载广播仍需客户端验证。更远的布面按设计会降低波浪平滑度，这是性能取舍；若仍有卡顿，需要分别测服务端 MSPT、客户端 FPS 与 GPU、所用光影、旗帜数量及 r27 服务端日志是否成功重载。建议双端替换为 r27，检查服务端自己的配置值，而不是继续只改远程客户端文件。

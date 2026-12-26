@@ -32,6 +32,16 @@ final class FlagShapeRenderer {
     /** @return false while the requested server image is still unavailable, true after submitting the cloth. */
     boolean render(PoseStack poseStack, MultiBufferSource buffers, String imageId, FlagTransform transform,
                    float nativeYaw, double waveSeconds) {
+        return render(poseStack, buffers, imageId, transform, nativeYaw, waveSeconds, 1);
+    }
+
+    /**
+     * @param lodStep 1 = full 32x24 cloth, 2/4/8 = every other/fourth/eighth sample.
+     *                Distant flags reuse the same vertex layout and material, with fewer
+     *                trigonometry samples and fewer triangles submitted every frame.
+     */
+    boolean render(PoseStack poseStack, MultiBufferSource buffers, String imageId, FlagTransform transform,
+                   float nativeYaw, double waveSeconds, int lodStep) {
         ResourceLocation texture;
         float width;
         if (imageId == null || imageId.isEmpty()) {
@@ -53,23 +63,28 @@ final class FlagShapeRenderer {
             poseStack.mulPose(Axis.ZP.rotationDegrees(transform.roll()));
             float scale = transform.scale();
             poseStack.scale(scale, scale, scale);
-            FlagSoftWave.fillGrid(width, HEIGHT, waveSeconds, transform.waveAmplitude(), this.waveVertices);
+            int step = FlagSoftWave.gridStep(lodStep);
+            int columns = FlagSoftWave.sampledColumns(step);
+            int rows = FlagSoftWave.sampledRows(step);
+            FlagSoftWave.fillGrid(width, HEIGHT, waveSeconds, transform.waveAmplitude(), step, this.waveVertices);
             FlagSymmetry symmetry = transform.symmetry();
             boolean mirrorU = symmetry.mirrorsU();
             boolean mirrorV = symmetry.mirrorsV();
             PoseStack.Pose pose = poseStack.last();
             // PNG alpha stays an opaque cutout so shadows and shader packs see a normal solid surface.
             VertexConsumer vertex = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
-            for (int row = 0; row < FlagSoftWave.ROWS; row++) {
-                for (int col = 0; col < FlagSoftWave.COLUMNS; col++) {
-                    addVertex(vertex, pose, vertexAt(col, row + 1),
-                            uv(col, FlagSoftWave.COLUMNS), uv(row + 1, FlagSoftWave.ROWS), mirrorU, mirrorV);
-                    addVertex(vertex, pose, vertexAt(col + 1, row + 1),
-                            uv(col + 1, FlagSoftWave.COLUMNS), uv(row + 1, FlagSoftWave.ROWS), mirrorU, mirrorV);
-                    addVertex(vertex, pose, vertexAt(col + 1, row),
-                            uv(col + 1, FlagSoftWave.COLUMNS), uv(row, FlagSoftWave.ROWS), mirrorU, mirrorV);
-                    addVertex(vertex, pose, vertexAt(col, row),
-                            uv(col, FlagSoftWave.COLUMNS), uv(row, FlagSoftWave.ROWS), mirrorU, mirrorV);
+            for (int row = 0; row < rows - 1; row++) {
+                for (int col = 0; col < columns - 1; col++) {
+                    float top = uv(row * step, FlagSoftWave.ROWS);
+                    float bottom = uv((row + 1) * step, FlagSoftWave.ROWS);
+                    addVertex(vertex, pose, vertexAt(col, row + 1, columns),
+                            uv(col * step, FlagSoftWave.COLUMNS), bottom, mirrorU, mirrorV);
+                    addVertex(vertex, pose, vertexAt(col + 1, row + 1, columns),
+                            uv((col + 1) * step, FlagSoftWave.COLUMNS), bottom, mirrorU, mirrorV);
+                    addVertex(vertex, pose, vertexAt(col + 1, row, columns),
+                            uv((col + 1) * step, FlagSoftWave.COLUMNS), top, mirrorU, mirrorV);
+                    addVertex(vertex, pose, vertexAt(col, row, columns),
+                            uv(col * step, FlagSoftWave.COLUMNS), top, mirrorU, mirrorV);
                 }
             }
             return true;
@@ -78,8 +93,8 @@ final class FlagShapeRenderer {
         }
     }
 
-    private static int vertexAt(int col, int row) {
-        return (row * (FlagSoftWave.COLUMNS + 1) + col) * FlagSoftWave.STRIDE;
+    private static int vertexAt(int col, int row, int columns) {
+        return (row * columns + col) * FlagSoftWave.STRIDE;
     }
 
     private static float uv(int index, int subdivisions) { return index / (float) subdivisions; }

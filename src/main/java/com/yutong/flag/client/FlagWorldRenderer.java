@@ -8,15 +8,17 @@ import com.yutong.flag.YutongFlag;
 import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.entity.FlagEntity;
 import com.yutong.flag.logic.FlagMotion;
+import com.yutong.flag.logic.FlagRenderLod;
+import com.yutong.flag.logic.FlagRenderPolicy;
 import com.yutong.flag.logic.FlagRenderDistance;
 import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.FlagViewState;
 import com.yutong.flag.logic.FlagViewStore;
 import com.yutong.flag.network.FlagViewSyncPacket;
+import com.yutong.flag.network.RenderSettingsPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -33,7 +35,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Bounded world-space cloth pass. Within the locally configured radius it can
+ * Bounded world-space cloth pass. Within the server-authorised radius (or the
+ * local fallback while offline) it can
  * reach beyond entity tracking distance, chunk visibility and fog. Outside that
  * radius it creates no cloth and requests no textures. Nearby tracked flags keep
  * using FlagEntityRenderer with normal shadows, governed by vanilla rendering.
@@ -44,6 +47,7 @@ public final class FlagWorldRenderer {
     private static final FlagViewStore VIEWS = new FlagViewStore();
     private static final Map<UUID, MotionSample> MOTION = new HashMap<>();
     private static final FlagShapeRenderer SHAPE = new FlagShapeRenderer();
+    private static final FlagRenderPolicy RENDER_POLICY = new FlagRenderPolicy();
     private static final double NANOS_PER_TICK = 1_000_000_000.0D / FlagMotion.TICKS_PER_SECOND;
     private static final float NEAR_PLANE = 0.05F;
     private static final float MAX_FAR_PLANE = 250_000_000.0F;
@@ -51,7 +55,7 @@ public final class FlagWorldRenderer {
     private FlagWorldRenderer() { }
 
     private record MotionSample(FlagViewState state, long startNanos) { }
-    private record Placement(FlagViewState state, double renderY) { }
+    private record Placement(FlagViewState state, double renderY, int lodStep) { }
 
     /** Called on the client thread by ClientPacketHandler. */
     public static void handleSync(FlagViewSyncPacket packet) {
@@ -69,6 +73,16 @@ public final class FlagWorldRenderer {
         MOTION.clear();
     }
 
+    /** Drop the previous connection's authority; called on logout, not again on login. */
+    public static void resetRenderPolicy() {
+        RENDER_POLICY.clearServerLimit();
+    }
+
+    /** Server-owned limit from login/reload; the local file is no longer consulted while connected. */
+    public static void handleRenderSettings(RenderSettingsPacket packet) {
+        RENDER_POLICY.acceptServerLimit(packet.maxRenderDistance());
+    }
+
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) { return; }
@@ -78,7 +92,7 @@ public final class FlagWorldRenderer {
         List<FlagViewState> states = VIEWS.forDimension(level.dimension().location().toString());
         if (states.isEmpty()) { return; }
         MOTION.keySet().removeIf(id -> VIEWS.find(id) == null);
-        int maxRenderDistance = FlagConfig.maxRenderDistance();
+        int maxRenderDistance = RENDER_POLICY.effectiveDistance(FlagConfig.maxRenderDistance());
         if (maxRenderDistance <= 0) { return; }
 
         List<FlagEntity> trackedEntities = new ArrayList<>();
@@ -99,17 +113,17 @@ public final class FlagWorldRenderer {
             double dy = renderY - camera.y;
             double dz = state.poleZ() + 0.5D - camera.z;
             if (!FlagRenderDistance.isWithin(dx, dy, dz, maxRenderDistance)) { continue; }
-            BlockPos pole = new BlockPos(state.poleX(), state.poleY(), state.poleZ());
             // Only the canonical tracked entity draws the near cloth. A stale
             // non-owner must not suppress this pass while that owner is not tracked.
             int trackedOwner = Integer.MAX_VALUE;
             for (FlagEntity flag : trackedEntities) {
-                if (flag.isAlive() && flag.isBoundTo(pole)) {
+                if (flag.isAlive() && flag.isBoundTo(state.poleX(), state.poleY(), state.poleZ())) {
                     trackedOwner = Math.min(trackedOwner, flag.getId());
                 }
             }
             if (trackedOwner != Integer.MAX_VALUE) { continue; }
-            placements.add(new Placement(state, renderY));
+            int lodStep = FlagRenderLod.stepForDistanceSquared(dx * dx + dy * dy + dz * dz);
+            placements.add(new Placement(state, renderY, lodStep));
             farthestReach = Math.max(farthestReach, reachFromCamera(state, camera, renderY));
         }
         if (placements.isEmpty()) { return; }
@@ -144,7 +158,8 @@ public final class FlagWorldRenderer {
                     poseStack.translate(state.poleX() + 0.5D - camera.x, placement.renderY() - camera.y,
                             state.poleZ() + 0.5D - camera.z);
                     if (SHAPE.render(poseStack, buffers, state.imageId(), state.transform(),
-                            FlagViewState.nativeYawDegrees(state.facing()), waveSeconds)) { drew = true; }
+                            FlagViewState.nativeYawDegrees(state.facing()), waveSeconds,
+                            placement.lodStep())) { drew = true; }
                 } finally {
                     poseStack.popPose();
                 }

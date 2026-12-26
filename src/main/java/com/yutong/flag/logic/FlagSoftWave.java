@@ -57,6 +57,23 @@ public final class FlagSoftWave {
         return (COLUMNS + 1) * (ROWS + 1);
     }
 
+    /** Supported sampling tiers: full (1), half (2), quarter (4) and eighth (8). */
+    public static int gridStep(int requestedStep) {
+        return requestedStep == 8 ? 8 : requestedStep == 4 ? 4 : requestedStep == 2 ? 2 : 1;
+    }
+
+    public static int sampledColumns(int step) {
+        return COLUMNS / gridStep(step) + 1;
+    }
+
+    public static int sampledRows(int step) {
+        return ROWS / gridStep(step) + 1;
+    }
+
+    public static int vertexCount(int step) {
+        return sampledColumns(step) * sampledRows(step);
+    }
+
     /**
      * Samples one surface point. {@code u} runs from the fixed mast-side hoist
      * (0) to the free fly edge (1); {@code s} runs from the attached top (0)
@@ -80,7 +97,19 @@ public final class FlagSoftWave {
     }
 
     public static void fillGrid(double width, double height, double timeSeconds, double waveAmplitude, float[] out) {
-        int required = vertexCount() * STRIDE;
+        fillGrid(width, height, timeSeconds, waveAmplitude, 1, out);
+    }
+
+    /**
+     * Fills a compact reusable grid for a sampling tier. Step 2 keeps every second
+     * row/column, step 4 every fourth and step 8 every eighth; each retained vertex
+     * is evaluated by the same wave function as the full grid, so LOD only changes
+     * tessellation.
+     */
+    public static void fillGrid(double width, double height, double timeSeconds, double waveAmplitude,
+                                int lodStep, float[] out) {
+        int step = gridStep(lodStep);
+        int required = vertexCount(step) * STRIDE;
         if (out == null || out.length < required) {
             throw new IllegalArgumentException("Soft-wave output needs " + required + " floats");
         }
@@ -89,9 +118,9 @@ public final class FlagSoftWave {
         double time = safeTime(timeSeconds);
         double amplitude = safeAmplitude(waveAmplitude);
         int offset = 0;
-        for (int row = 0; row <= ROWS; row++) {
+        for (int row = 0; row <= ROWS; row += step) {
             double s = row / (double) ROWS;
-            for (int col = 0; col <= COLUMNS; col++) {
+            for (int col = 0; col <= COLUMNS; col += step) {
                 evaluate(col / (double) COLUMNS, s, safeWidth, safeHeight, time, amplitude, out, offset);
                 offset += STRIDE;
             }

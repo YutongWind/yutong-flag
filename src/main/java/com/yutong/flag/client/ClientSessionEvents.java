@@ -16,6 +16,7 @@ public final class ClientSessionEvents {
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         FlagControlScreen.clearSessionState();
         FlagWorldRenderer.clearSession();
+        FlagWorldRenderer.resetRenderPolicy();
         ClientImageCache.clearPendingRequests();
     }
 

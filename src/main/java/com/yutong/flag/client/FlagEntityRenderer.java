@@ -2,8 +2,9 @@ package com.yutong.flag.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.yutong.flag.entity.FlagEntity;
-import com.yutong.flag.logic.FlagEntityIdentity;
+import com.yutong.flag.logic.FlagRenderLod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.FlagViewState;
@@ -12,6 +13,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
@@ -37,6 +39,8 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         if (bound == null || !isCanonical(entity, bound)) { return; }
         double originY = entity.getPosition(partialTicks).y;
         double renderY = entity.getRenderY(partialTicks);
+        Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        int lodStep = FlagRenderLod.stepForDistanceSquared(camera.distanceToSqr(entity.getX(), renderY, entity.getZ()));
         FlagTransform transform = new FlagTransform(entity.getOffsetX(), entity.getOffsetY(), entity.getOffsetZ(),
                 entity.getScale(), entity.getYaw(), entity.getPitch(), entity.getRoll(), entity.getWaveAmplitude(),
                 entity.getSymmetry());
@@ -49,7 +53,7 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         try {
             poseStack.translate(0.0D, renderY - originY, 0.0D);
             drawn = this.shape.render(poseStack, buffers, entity.getImageId(), transform,
-                    FlagViewState.nativeYawDegrees(entity.getFacing().getSerializedName()), waveSeconds);
+                    FlagViewState.nativeYawDegrees(entity.getFacing().getSerializedName()), waveSeconds, lodStep);
         } finally {
             poseStack.popPose();
         }
@@ -58,13 +62,13 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
 
     private static boolean isCanonical(FlagEntity entity, BlockPos bound) {
         if (!(entity.level() instanceof ClientLevel level)) { return false; }
-        java.util.List<Integer> aliveIds = new java.util.ArrayList<>();
+        int owner = Integer.MAX_VALUE;
         for (Entity candidate : level.entitiesForRendering()) {
             if (candidate.isAlive() && candidate instanceof FlagEntity flag && flag.isBoundTo(bound)) {
-                aliveIds.add(candidate.getId());
+                owner = Math.min(owner, candidate.getId());
             }
         }
-        return FlagEntityIdentity.isCanonical(entity.getId(), aliveIds);
+        return entity.isAlive() && entity.getId() == owner;
     }
 
     @Override
