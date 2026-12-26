@@ -8,6 +8,7 @@ import com.yutong.flag.logic.FlagRedstoneAction;
 import com.yutong.flag.logic.FlagRedstoneRule;
 import com.yutong.flag.logic.FlagGuiDraft;
 import com.yutong.flag.logic.FlagNameTable;
+import com.yutong.flag.logic.FlagScreenFit;
 import com.yutong.flag.logic.FlagSnapshot;
 import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.LocalImageGallery;
@@ -31,8 +32,6 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
 import javax.imageio.ImageIO;
-import java.awt.FileDialog;
-import java.awt.Frame;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.file.Files;
@@ -294,8 +293,10 @@ public class FlagControlScreen extends Screen {
 
     @Override
     protected void init() {
-        int x = panelX();
-        int y = panelY();
+        // Widgets live in the fixed 600x384 design canvas. render() and the mouse
+        // overrides apply the same fit transform, so no control changes meaning when scaled.
+        int x = 0;
+        int y = 0;
         if (this.redstonePage) {
             this.initRedstonePage(x, y);
             return;
@@ -711,27 +712,13 @@ public class FlagControlScreen extends Screen {
                 transform.pitch(), transform.roll(), transform.waveAmplitude(), transform.symmetry()));
     }
 
-    /** Use the platform's normal multi-file chooser, without a Java-side extension filter. */
-    private static List<File> pickLocalPngFiles() {
-        FileDialog dialog = null;
-        try {
-            dialog = new FileDialog((Frame) null, Component.translatable("gui.yutong_flag.choose_local").getString(),
-                    FileDialog.LOAD);
-            dialog.setMultipleMode(true);
-            dialog.setVisible(true);
-            File[] files = dialog.getFiles();
-            return files == null ? List.of() : List.copyOf(Arrays.asList(files.clone()));
-        } finally {
-            if (dialog != null) { dialog.dispose(); }
-        }
-    }
-
     private void chooseLocalImages() {
         if (!this.writable()) { return; }
         List<File> picked;
         try {
-            picked = pickLocalPngFiles();
-        } catch (RuntimeException exception) {
+            picked = NativeImageChooser.pickPngFiles(
+                    Component.translatable("gui.yutong_flag.choose_local").getString());
+        } catch (java.io.IOException | RuntimeException exception) {
             this.lastResult = RequestResult.IMAGE_INVALID;
             this.updateControls();
             return;
@@ -903,19 +890,62 @@ public class FlagControlScreen extends Screen {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    private static int panelX() {
-        return Math.max(0, (Minecraft.getInstance().getWindow().getGuiScaledWidth() - PANEL_W) / 2);
+    private static FlagScreenFit fit() {
+        return FlagScreenFit.fit(Minecraft.getInstance().getWindow().getGuiScaledWidth(),
+                Minecraft.getInstance().getWindow().getGuiScaledHeight());
     }
 
-    private static int panelY() {
-        return Math.max(0, (Minecraft.getInstance().getWindow().getGuiScaledHeight() - PANEL_H) / 2);
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        FlagScreenFit fit = fit();
+        return fit.containsLogical(mouseX, mouseY) && super.mouseClicked(fit.toDesignX(mouseX), fit.toDesignY(mouseY), button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        FlagScreenFit fit = fit();
+        return super.mouseReleased(fit.toDesignX(mouseX), fit.toDesignY(mouseY), button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        FlagScreenFit fit = fit();
+        return super.mouseDragged(fit.toDesignX(mouseX), fit.toDesignY(mouseY), button,
+                fit.toDesignDelta(dragX), fit.toDesignDelta(dragY));
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        FlagScreenFit fit = fit();
+        return fit.containsLogical(mouseX, mouseY)
+                && super.mouseScrolled(fit.toDesignX(mouseX), fit.toDesignY(mouseY), fit.toDesignDelta(delta));
+    }
+
+    @Override
+    public void mouseMoved(double mouseX, double mouseY) {
+        FlagScreenFit fit = fit();
+        super.mouseMoved(fit.toDesignX(mouseX), fit.toDesignY(mouseY));
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
         this.renderBackground(graphics);
-        int x = panelX();
-        int y = panelY();
+        FlagScreenFit fit = fit();
+        graphics.pose().pushPose();
+        graphics.pose().translate((float) fit.originX(), (float) fit.originY(), 0.0F);
+        graphics.pose().scale(fit.scale(), fit.scale(), 1.0F);
+        int virtualMouseX = (int) Math.floor(fit.toDesignX(mouseX));
+        int virtualMouseY = (int) Math.floor(fit.toDesignY(mouseY));
+        try {
+            this.renderConsole(graphics, virtualMouseX, virtualMouseY, partialTicks);
+        } finally {
+            graphics.pose().popPose();
+        }
+    }
+
+    private void renderConsole(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        int x = 0;
+        int y = 0;
         graphics.fill(x - 1, y - 1, x + PANEL_W + 1, y + PANEL_H + 1, BORDER);
         graphics.fill(x, y, x + PANEL_W, y + PANEL_H, BG);
         graphics.fill(x + 12, y + 21, x + PANEL_W - 12, y + 22, BORDER);

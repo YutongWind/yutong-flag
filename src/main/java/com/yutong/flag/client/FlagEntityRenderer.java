@@ -21,7 +21,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
 /**
- * Native-alpha flag surface with a free rigid transform and a client-only soft wave.
+ * Alpha-cutout, non-translucent flag surface with a free rigid transform and a client-only soft wave.
  * Geometry is born in the mast frame: +X flies toward the player's right hand,
  * +Y is the mast's up axis and +Z faces the player who placed the core. The
  * origin is the hoist's top attachment on the mast axis. Wave samples are
@@ -36,7 +36,9 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
 
     public FlagEntityRenderer(EntityRendererProvider.Context context) {
         super(context);
-        this.shadowRadius = 0.0F;
+        // 0 disables vanilla's shadow pass completely. Keep a normal entity-sized
+        // footprint (and opaque rendering below) so shadow maps also see the flag.
+        this.shadowRadius = 0.6F;
     }
 
     @Override
@@ -82,7 +84,9 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         boolean mirrorV = symmetry.mirrorsV();
 
         PoseStack.Pose pose = poseStack.last();
-        VertexConsumer vertex = buffers.getBuffer(RenderType.entityTranslucent(texture));
+        // PNG alpha is preserved as an alpha-tested cutout, not blended translucency.
+        // Shader packs can therefore cast the flag in shadow maps like a normal mob.
+        VertexConsumer vertex = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
         for (int row = 0; row < FlagSoftWave.ROWS; row++) {
             for (int col = 0; col < FlagSoftWave.COLUMNS; col++) {
                 // Counter-clockwise from the bottom-left of each cell, matching

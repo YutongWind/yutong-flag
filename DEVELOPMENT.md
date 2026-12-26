@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前发行版本：**0.1.0-r15**（原生多选本地图库与服务端图库分离，上传并应用携姿态原子提交）。运行说明与用户操作见 [README.md](README.md)，可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r15 的变更与验证记录见本文件末尾。r15 网络协议 **9**；保留每核心独立 NBT、四档吸附滑块、个人使用许可、控制盘绑定、核心原地改名、双界面同步与底座下方红石输入。
+当前发行版本：**0.1.0-r16**（Windows 标准多文件对话框、控制台随逻辑窗口等比适配、非透明裁切旗面与实体投影）。运行说明与用户操作见 [README.md](README.md)，可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r16 的变更与验证记录见本文件末尾。r16 沿用网络协议 **9**，无存档变更；保留原生会话本地图库与服务端图库分离、上传并应用原子提交、每核心独立 NBT、四档吸附滑块、个人使用许可、控制盘绑定、核心原地改名、双界面同步与底座下方红石输入。
 
 ## r04 需求对照
 
@@ -24,7 +24,7 @@
 - `registry/ModBlocks`：四段注册、统一金属属性与体素形状。`FlagStructure` 的体素形状是依据模型包围盒的轴对齐近似，斜肋条/斜摇把的选中与碰撞不是渲染网格的精确逐三角碰撞；选择哪个方块仍由 Minecraft 的体素命中决定。
 - `resources/assets/yutong_flag/models/block/*.json`：直接处理过的四份 Blockbench 导出。保留 faces 的 UV/旋转/原点，父模型为 `minecraft:block/block`，粒子贴图引用各部件图集。`textures/block/` 图集和 `textures/entity/flag_entity.png` 为静态资源。
 - `entity/FlagEntity`：旗面、运动、同步外观；`getBoundingBoxForCulling` 使用覆盖最坏比例与当前 scale/offset 的保守世界 AABB，`shouldRenderAtSqrDistance` 始终为真，避免大图/偏移被视锥或距离错误剔除。服务端不依赖客户端图片像素尺寸。
-- `client/FlagEntityRenderer`：r09 把以桅杆顶部挂点为原点的局部坐标系先按核心朝向、再按用户 Y/X/Z 旋转和对称变换外层 pose；偏移按世界轴应用，缩放、旋转绕杆轴挂点。纹理从客户端缓存取得，透明由 PNG alpha 正常混合。32×24 网格由客户端 `tickCount + partialTicks` 驱动 `logic/FlagSoftWave`：杆侧 AB 整条固定、波由 AB 流向 CD，布料起伏随姿态整体转动；镜像只交换 UV，不翻转绕序。r10 每帧从实体同步外观读取 `waveAmplitude` 作为位移强度；`0` 退化为静止平布，默认 `1` 与 r09 数学一致。幅度是无需逐帧发包的持久化外观，不改实体权威位置或服务端运动；对称同样作为持久化外观字段同步并随样式包提交。
+- `client/FlagEntityRenderer`：r09 把以桅杆顶部挂点为原点的局部坐标系先按核心朝向、再按用户 Y/X/Z 旋转和对称变换外层 pose；偏移按世界轴应用，缩放、旋转绕杆轴挂点。纹理从客户端缓存取得。r09～r15 用普通透明混合；r16 改为 `RenderType.entityCutoutNoCull(texture)`，PNG alpha 仍透明镂空但按非透明裁切实体渲染，并将父类 `shadowRadius` 从默认 `0` 改为 `0.6F`，使原版和读取裁切实体的阴影贴图不再因半径零/透明类型跳过旗面。32×24 网格由客户端 `tickCount + partialTicks` 驱动 `logic/FlagSoftWave`：杆侧 AB 整条固定、波由 AB 流向 CD，布料起伏随姿态整体转动；镜像只交换 UV，不翻转绕序。r10 每帧从实体同步外观读取 `waveAmplitude` 作为位移强度；`0` 退化为静止平布，默认 `1` 与 r09 数学一致。幅度是无需逐帧发包的持久化外观，不改实体权威位置或服务端运动；对称同样作为持久化外观字段同步并随样式包提交。
 - `registry/ModCreativeTabs`、`ClientSessionEvents`、`logic/FlagGuiDraft`、`logic/FlagNameTable`：r10 新增独立创造页签（`DeferredRegister` 注册）、退出会话草稿清理、无 Minecraft 依赖的 GUI 暂存状态/按 ID 轮换算法、独立可单测的名称占用表。`client/FlagControlScreen` 从草稿恢复原始输入及当前飘动档位，不把每次服务端回显写回输入；图库按钮显示选中 ID 在权威列表里的当前位置。r11 的 `client/FlagAmplitudeSlider` 继承 `AbstractWidget`，自绘四个档位的轨道/刻度/滑块并处理指针点击、拖动、释放，通过 `IntConsumer` 调用草稿；`logic/FlagWaveDetents` 固定四档、指针吸附、旧值显示映射与文案键。文档更正：r11 初版记录中的 `AbstractSliderButton`、滚轮/键盘行为并非实际实现，用户实机反馈的是鼠标拖动可用。滑块只改草稿，应用经样式包与服务端校验，不新增网络包。r12 `ModItems` 加入 `flag_control_panel`（`FlagControlPanelItem`，单件堆叠），页签陈列四段部件加控制盘；草稿增加两沿红石规则和面板名称输入，按目标保留；`FlagControlScreen` 同一屏幕切换主界面/红石页，核心与远程共用所有操作入口。
 - `client/ClientImageCache`：本地候选用 `DynamicTexture` 预览；服务器规范图片按 ID 下载、注册/替换动态纹理、引用计数与释放；未加载时用动态占位/小图。网络收包切回渲染线程。
 - `network/ModNetwork`、`ImageTransferManager`：定义独立协议版本；服务端处理 OpenGui、FlagAction、Style、Gallery、ImageRequest、UploadChunk；同步 `FlagSnapshot`/`Result`。图片上传只在完整接收并验证后写入，按每玩家速率/字节和全局内存预算限额。
@@ -33,6 +33,7 @@
 - `FlagControlScreen` 主界面名称旁新增改名编辑态；`FlagRenamePacket` / `FlagRenameResultPacket` 与 `FlagService.renameByTarget` 仅改目标系统的目录名和核心记录，沿用 `FlagNameTable` 校验和 UUID；成功后向持有同一 UUID 控制盘的在线玩家刷新提示名，失败保留用户输入。该入口不需要 OP，但要求核心有效且目标交互已授权；命令入口保持 OP。
 - r14：`logic/FlagConsoleInputs` 保存上次成功提交的移动距离、时长和方向（默认 `5`、`10`、向上），作为核心 NBT 的 `MotionInputs` 持久化；`FlagRedstoneSampling.basePower` 把底座下方的向上输入并入塔体聚合。`FlagGuiDraft` 的 `adoptCommitted*` 只采纳权威值实际改动的字段，保留无关草稿；`FlagControlScreen` 以目标 UUID 为权威键、核心/远程 target 为草稿键，客户端收包回调 `receiveStateSync` 更新打开的屏幕或后台草稿；`FlagService.notifyViewers` 在成功提交和系统状态变化后推送最新快照。
 - r15：新增纯 Java `logic/LocalImageGallery`，以规范化绝对路径 `LinkedHashSet` 保存**客户端当前会话**的本地图库并管理高亮、轮换、停用和移出；它不进入 `FlagGuiDraft`、`GALLERY_IDS` 或服务端存档。`FlagControlScreen` 用原生 `FileDialog.setMultipleMode(true)` / `getFiles()` 多选读取，经 PNG 校验后逐个加入，当前选中图按需重新从路径读取到内存并用现有动态纹理槽预览；本地列表不写磁盘副本，不隐式上传。`ImageUploadPacket` 每块新增 `FlagTransform transform`；`ImageTransferManager.Upload` 固定首次记录的变换并逐块核对其一致，`FlagService.assignUploadedImage(player,target,imageId,transform)` 一次校验并提交图片与完整姿态/幅度/镜像，成功仍走 r14 的查看者广播。
+- r16：新增 `client/NativeImageChooser`：Windows 启动隐藏的 STA PowerShell 子进程调用 `System.Windows.Forms.OpenFileDialog` 的 `Multiselect`，仅将选中路径以 UTF-8→Base64 行返回，由纯 Java `logic/FlagDialogSelection.decode` 还原；WinForms 不可用则回退 Swing，其他桌面 macOS 用 AWT `FileDialog.setMultipleMode(true)`、其余用 `JFileChooser` 文件多选。`FlagControlScreen` 继续做逐文件大小/PNG/像素检查，不因换对话框而放宽服务器权威校验；本地图库未动，仍只在内存保留路径与按需预览。r16 修正 r15 文档中把 AWT 当可靠 Windows Explorer 对话框的表述：r15 的 Java `FileDialog` 在用户 Windows 上出现文件夹选择语义，不能稳定完成其设计目标。新增纯 Java `logic/FlagScreenFit`，渲染前将完整 600×384 设计画布等比缩放并居中，鼠标/拖动/滚动/悬停均按同一映射逆变换到设计坐标；未改控件和拖动档位逻辑。
 - `logic/FlagConfig`、`config/yutong_flag/config.toml`：配置与库同根。运行时生成的配置在开发目录 `run/config/yutong_flag/`。
 
 ## 状态与同步约定
@@ -51,6 +52,7 @@
 - r13：协议升为 `7`。`OpenControlGuiPacket` 的面板手部字段改按与服务端写入一致的 signed byte 读取（`-1` 表示本地核心、`0/1` 主手/副手），修正远程界面错开面板模式导致底部名称框与绑定功能异常的问题。新增 `FlagRenamePacket(target,newName)` C2S、`FlagRenameResultPacket(target,result,currentName)` S2C；改名回执随后仍有权威状态同步。其余 r12 包结构及图片 `transferId` 关联不变。
 - r14：协议升为 `8`。`FlagSnapshot` 在规则后追加本次成功提交的移动输入（`consoleInputs`）和系统记录 UUID（`flagId`），客户端以 UUID 判断是否同一系统、仅更新服务端已提交的字段。`SpecialFlagBlockEntity` 将同样的移动输入写入 `MotionInputs`，旧 r13 核心缺失时回退默认值。成功移动、改名、动画/规则/图片应用、重置、红石触发与核心失效均向其他在线查看者发送定向状态同步；操作者仍收到原操作的请求回执，上传仍只由匹配的 `uploadId` 结束本地进度。未提交草稿不离开客户端，不因同步发包而写入核心 NBT。
 - r15：协议升为 `9`。`ImageUploadPacket` 保留 `transferId/target/totalChunks/index/data`，每个分块新增点击“上传并应用”时从草稿解析的 `FlagTransform`（八个浮点姿态/幅度字段及镜像枚举）；其他状态、动作、样式、图库、红石、改名与下载包布局沿用。服务端仍先验证 OP、分块大小/顺序及总字节上限，规范化入库后再在 `FlagService.assignUploadedImage` 校验有效目标、数值、授权和图片存在性，一并写入图片 ID、偏移、缩放、旋转、对称与幅度；任何一步拒绝都不替换已生效的图片或姿态。操作者的成功回执仍由匹配的 `uploadId` 结束进度并采纳已提交字段。未改动任何核心 NBT 标签或规范图库文件格式。
+- r16：网络协议仍为 `9`、`ModNetwork.PROTOCOL="9"`，全部数据包与每条核心 NBT/配置字段沿用 r15。变化只在客户端选择窗口、绘制/输入映射和旗面渲染：`entityCutoutNoCull` 以纹理 alpha 裁切、丢弃 alpha 0 像素、保留足够不透明像素并写入不透明深度，不是 translucency 排序；`shadowRadius=0.6F` 恢复原版实体阴影。服务端及世界存档不需要迁移；不从客户端选择框直接传路径到服务端。
 
 ## 配置、资源与安全边界
 
@@ -95,6 +97,9 @@
 | r14 `runServer` | 最终版离线单 worker 冒烟退出码 0，**BUILD SUCCESSFUL in 33s**，Done (2.389s)，100 tick 后停服并保存三个维度，无模组异常；无真实玩家或红石布置，详见末尾 r14 记录 |
 | r15 `logicTest` / `build` | 首次新增本地图库测试 68 项中 2 项失败（测试期望与既有“选择优先保留已有项”语义不符），修正测试后最终离线单 worker 构建退出码 0，**68 tests found / 68 successful / 0 failed / 0 skipped / 0 aborted，16 容器成功**，BUILD SUCCESSFUL in 14s，成品 222,637 字节 / 141 条目，详见末尾 r15 记录 |
 | r15 `runServer` | 最终版离线单 worker 冒烟退出码 0，**BUILD SUCCESSFUL in 29s**，Done (2.254s)，80 tick 后正常停服并保存三个维度，无模组异常；无真实玩家选图/上传，详见末尾 r15 记录 |
+| r16 `logicTest` | 新增 7 项窗口适配及回传解码测试；直接离线 wrapper 最终 **75 tests found / 75 successful / 0 failed**，BUILD SUCCESSFUL in 2m 5s；只保留既有弃用警告 |
+| r16 `build` | 用短网络超时避免 ForgeGradle 环境探测卡住，离线单 worker 最终退出码 0，**BUILD SUCCESSFUL in 15s；75/75 tests 成功**，成品 230,075 字节 / 144 条目，详见末尾 r16 记录 |
+| r16 `runServer` | 最终版离线单 worker 冒烟退出码 0，**BUILD SUCCESSFUL in 30s**，Done (2.622s)，100 tick 后正常停服并保存三个维度，无模组异常；没有真实玩家窗口或光影客户端，详见末尾 r16 记录 |
 
 以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
@@ -114,9 +119,11 @@
 - **r13 验收边界**：用户报告 r12 的紫黑材质、无法绑定/填名和红石不触发；r13 针对根因修改并通过纯规则回归、完整编译、成品资源/字节码核对与专用服务端冒烟。**未在本环境用真实用户 r12 世界或真实客户端复测三个故障的修复效果，也未实机点击改名按钮检查中英文/不同 GUI Scale 的排布**。仍须用真实世界确认物品图标、普通右键开界面、Shift+右键任意塔段、底部名称框输入/提交/留空解绑、跨维度远程操作、改名/占用重试，以及底座/核心/杆/顶饰各供电源的升降沿。离线服务端没有玩家连接或测试塔，不能宣称上述交互已经实机通过。
 - **r14 验收边界**：用户确认 r13 的材质、绑定/填名与红石已可用，新反馈是控制盘与核心 GUI 所填信息要对应并互相更新、底座正下方接红石无反应。r14 的权威数据采纳、未提交草稿保留及下方输入聚合仅做纯逻辑测试；输入方向对照本地 Mojmap `RedStoneWireBlock.getSignal` 字节码，普通/直接信号查询仍走真实 Minecraft 方法，但**未在真实双客户端/专用服务端用两名玩家同时操作，也未自动搭建真实世界红石回路验收 r14 的最终效果**。需备份后实机验证：核心移动/停止/重置/姿态/幅度/图库/规则各提交一次，控制盘立即随之变化，反向同样生效；重新打开与改名后依然一致，失败或只应用部分字段不污染其他草稿；底座下方红石线通断分别触发上升与下降沿。不得把编译与冒烟写成已完成真实世界多人验收。
 - **r15 验收边界**：用户反馈本地 PNG 加载体验需改原生多选、本地/服务端图库应分开，并质疑服务端目录多出的复制图片。r15 已通过本地图库纯逻辑测试、完整构建、成品元数据/资源/网络协议核对和专用服务端冒烟；**未用真实玩家完成多选→本机预览→轮换/移出→OP 上传→另一界面采纳的端到端实机流程，也未测多人上传中同时修改姿态、拒绝/超时/重试与真实客户端内存占用**。服务端保留原名导入源与规范化哈希缓存是 r06 已文档化行为，r15 不删改既有目录；真实误操作或运行异常需真实客户端与服务端日志才能进一步诊断。
+- **r16 验收边界与实机反馈**：用户截图中 r15 的选图按钮弹出“选择文件夹”，且要求 x4 逻辑分辨率适配、旗面在光影下产生非透明实体投影；r16 修改三处并做纯逻辑/构建/冒烟核对。**本代理未打开并点击真实 WinForms 对话框，未在真实 OpenGL 客户端肉眼验证各 GUI Scale/中英文布局或拖动四档滑块，也未进带光影的世界检查阴影贴图**。Windows PowerShell 脚本已由 PowerShell AST 语法解析 0 错误，Java 编译/成品类及常量核对；未直接执行自动弹窗以避免干扰桌面。`FlagDialogSelection` 验证的是回传解码，不冒充 OS 对话框自动化。真实光影是否将裁切网格纳入其阴影通道由光影实现决定，本模组只提供标准非透明裁切类型、保留法线/顶点与正阴影半径，不承诺特定光影包效果。需要用户在 r16 客户端复测：点击添加出现文件窗口、Ctrl/Shift 多选、取消、中文/空格路径，x4 下完整显示且四档滑块/右侧四行能点击拖动，光影中为镂空/不透明区域产生期望的影子。
 
 ## 版本与发布记录
 
+- **0.1.0-r16**：Windows 原生文件选择改用 WinForms `OpenFileDialog` 真多选（macOS 原生 AWT、其他桌面 Swing 备用）；控制台按当前逻辑视口等比适配并逆变换鼠标/拖动，解决 x4 过大；旗面改为 alpha 裁切非透明类型并恢复实体投影半径。网络协议仍 `9`、无数据迁移；新增 7 项适配/解码测试，总计 75 项；成品 230,075 字节。详见末尾 r16 记录。
 - **0.1.0-r15**：新增原生多选客户端会话本地图库，与服务端共享图库列表/操作分离；保留本机源文件，不复制、不上传直到显式上传。修正“上传并应用”只换图不提交草稿的问题：每块携带点击时捕获的完整姿态/镜像/幅度，服务端完成校验后原子写入图片与完整外观。服务端原名源 PNG 与哈希规范缓存的重复原因已说明，不删除用户现有文件。协议升为 9，新增 5 项本地图库纯逻辑测试，总计 68 项；成品 222,637 字节。详见末尾 r15 记录。
 - **0.1.0-r14**：核心控制台与绑定控制盘共享权威状态，提交成功实时同步另一界面与其他查看者；服务端保存上次成功提交的移动输入，只更新发生变化的已提交字段，不覆盖其他未提交草稿。补齐底座正下方方块的向上红石输出读取，并入塔体最高信号与零交叉边沿判定。协议升为 8，新增 6 项纯逻辑测试，总计 63 项；成品 217,205 字节。详见末尾 r14 记录。
 - **0.1.0-r13**：修复 r12 反馈的控制盘紫黑丢失材质、无法绑定核心或填写名称、红石失灵；红石按塔体每格相邻六面普通/直接信号聚合，控制盘支持对任意塔段 Shift+右键绑定及统一界面按名绑定；主界面系统名旁新增原地改名按钮，保留 UUID、绑定、外观、运动与规则。协议升为 7，r12 存档/配置沿用。详见末尾 r13 记录。
@@ -395,3 +402,26 @@ r14 已交付后，用户基于核心控制台截图与服务端 `gallery` 目�
 - **完整构建与产物**：显式 JDK 17、离线单 worker `build --offline --no-daemon --no-watch-fs --console=plain --max-workers=1` 退出码 0，**BUILD SUCCESSFUL in 14s；10 actionable tasks: 6 executed, 4 up-to-date**，68/68 成功，仅既有弃用警告。成品 `build/libs/yutong-flag-0.1.0-r15.jar`，**222,637 字节 / 141 条目**，SHA-256 `48C2A8B16B0DAE7B3BC07CD875F3022F7308527CFCA88032699E3C44BA8A247E`。实际解包确认 `modId="yutong_flag"`、`version="0.1.0-r15"`、`Implementation-Version: 0.1.0-r15`、`displayName="Yutong's Flag"`、`authors="YuTong_wind"`、个人许可、Forge `[47,)`、Minecraft `[1.20.1,1.21)`。中英语言资源各 **119 键**，包含本地多选按钮/位置/移除/空列表提示与新结果文案；新 `LocalImageGallery`、修改后的 `ImageUploadPacket`/`ImageTransferManager`/`FlagControlScreen` 等均在成品；MANIFEST 和许可仍打包。历史 r01～r15 共十五枚 jar 全部保留，无 `clean`。
 - **专用服务端冒烟**：显式短连接超时、离线单 worker `runServer ... -PsmokeTicks=80` 退出码 0，**BUILD SUCCESSFUL in 29s**。Forge 47.4.0 / Minecraft 1.20.1 / Java 17.0.8，`Done (2.254s)!`，开发烟测在 80 tick 后停止并保存 overworld、the_nether、the_end，无模组异常。日志仅常规开发缓存版本等提示，未用真实玩家连接，无自动选图或上传。
 - **需要实机验收的边界**：本代理没有操作真实 OpenGL 窗口，不能声称已肉眼验证原生文件框多选、四行按钮/标签截断、中英文/不同 GUI Scale、四档滑块/底部名称输入在新高度下的点击，也未跨真实 Windows/macOS 验证原生窗口。没有实际用 OP 客户端走通多选→透明预览→本地轮换/移出→上传并显示进度→成功后核心/已绑定控制盘同步；未做并发上传与本地/远程其它修改竞争、超大/损坏/只读/被中途删除文件、非 OP 上传禁用、限流/超时/重试、旧 r14 客户端连接的真实端到端测试。服务端编码/验证/列表纯逻辑与字节码核对不能替代这些实测。若上传/预览异常，请记录所用系统、选择的文件数量/大小、结果提示和客户端与服务端日志再定位。
+
+## r16 原生多选、窗口适配与实体投影
+
+### 用户反馈与根因
+
+- 用户截图显示“添加本地 PNG”弹出“选择文件夹”，确认 r15 的 `java.awt.FileDialog` 在该 Windows 环境不能被当作可靠的 Explorer 式文件窗口；r15 文档声称平台原生多选能直接满足 Windows 体验过于乐观。r16 Windows 路径改由隐藏的 STA `powershell.exe` 运行 WinForms `OpenFileDialog`，明确 `Multiselect=true`、`CheckFileExists/CheckPathExists=true`、`RestoreDirectory=true`，过滤项为首选 PNG 并保留所有文件；不依赖用户当前 PowerShell 工作目录或控制台输出编码。日志不写回选路径，不使用外部网络。
+- 用户使用 GUI Scale x3 正常，但 x4 下逻辑视口变小，固定 600×384 控件会被裁切。根因是只设置了窗口宽高而未按实际 `guiScaledWidth/guiScaledHeight` 适配；r16 不按猜测的固定 x4 像素写死，而对任何逻辑视口求 `min(1, availableWidth/600, availableHeight/384)`，保留 4 逻辑像素边距，等比居中。保持 x3/大窗口原尺寸，不把用户设置改成 x3。
+- 用户指出光影下旗面无影子。r10～r15 渲染器显式写 `shadowRadius=0`，且几何用普通半透明类型；仅恢复半径不足以改变按不透明裁切参与阴影的队列类型。r16 改为 `entityCutoutNoCull` 并在构造将 `shadowRadius=0.6F`（Mojmap Forge 47.4.0 符号 `f_114477_`）。不改变波网格、顶点绕序、法线、透明通道纹理内容、姿态、服务端运动或碰撞。
+
+### 实现和边界
+
+- `NativeImageChooser.pickPngFiles` 按 OS 选路径：Windows 子进程读取状态、仅回传每行 UTF-8 路径的 Base64；Java 负责解码，非法行跳过，取消返回空列表。PowerShell 非零退出抛 `IOException`，Windows 调用处回退 Swing。macOS AWT 多选、其余桌面的 `JFileChooser` 文件多选是独立分支；不声称本代理在三种系统逐一实机验证。构建成品存在对应选择器及 PowerShell/WinForms 调用常量；独立的 PowerShell AST 解析脚本 0 语法错误，没有在用户桌面自动弹框。
+- 选择器只返回选中本地文件路径，原有 `FlagControlScreen` 的逐文件读取、大小、PNG 签名/解码、像素上限、本地图库、动态纹理预览、上传按钮与 OP 校验保留。原生多选不等于批量上传；不会后台导入服务器 gallery、复制源文件或删用户图片。`FlagDialogSelection.decode` 仅白名单解析回传内容并以规范化路径去重；未通过客户端预览的文件不会进入候选，服务器仍独立验证所有上传。
+- `FlagScreenFit.fit` 生成只读 `(scale,originX,originY,width,height)`；`FlagControlScreen.render` 在背景后用 `pushPose/translate/scale` 绘制全部原有控件并在 `finally` 恢复，传到控件的鼠标坐标取逆映射后向下取整，拖动/滚轮增量除同一 scale，点击只在绘制矩形内分派。EditBox 光标/选字、四档滑块指针到档位、红石页、图库按钮和右键绑定没有改语义；缩小只影响显示逻辑像素，文本、预览、状态与提示随画布整体缩放。
+- 没有改变文件格式、NBT 或网络字段：`ModNetwork.PROTOCOL="9"` 保持，r16 不要求重新上传、重新绑定或重建塔。用户实机截图出于 r15，r16 新窗口与视觉仍需在 r16 客户端确认。
+
+### r16 实际验证（2026-12-26）
+
+- **纯逻辑回归**：新增 `FlagDialogSelectionTest` 3 项与 `FlagScreenFitTest` 4 项，连同 r15 的 68 项共计 75 项。最终直接离线 wrapper `logicTest`：**75 tests found / 75 successful / 0 failed**，BUILD SUCCESSFUL in 2m 5s。测试涵盖回传顺序与 Unicode/空格解码、取消/坏行/去重、正常/x4 缩小/留边与鼠标逆映射；不启动 Minecraft、不打开任何原生窗口、不检查实际 OpenGL 像素。
+- **构建排障**：最初完整 build 在 Gradle daemon worker 长时间停在网络读取；线程栈定位为 ForgeGradle `EnvironmentChecks.testServerConnection` 的外部可达性探测，即使任务参数 `--offline` 仍会先尝试检查。结束卡住 JVM 后仅为本次命令设置 `sun.net.client.defaultConnectTimeout=3000` 与 `sun.net.client.defaultReadTimeout=3000`，离线构建立即完成。未改项目依赖版本或永久代理设置，也未删除历史产物。
+- **完整构建/成品**：显式 JDK 17、离线单 worker `build --offline --no-daemon --no-watch-fs --console=plain --max-workers=1` 退出码 0，**BUILD SUCCESSFUL in 15s、75/75 成功**，仅既有弃用提示。`build/libs/yutong-flag-0.1.0-r16.jar` **230,075 字节 / 144 条目**，SHA-256 `96A0EB1BFEDA7E946FA94EF53518A1CBB09D34918DB770F96DF727C7EDE0CFFD`。解包核对 `modId="yutong_flag"`、`version/Implementation-Version=0.1.0-r16`、`displayName="Yutong's Flag"`、`authors="YuTong_wind"`、个人许可、Forge `[47,)`、MC `[1.20.1,1.21)`；中英 lang 各 **119 键**（r15 起无新文案）；新 `NativeImageChooser`、`FlagDialogSelection`、`FlagScreenFit` 和修改后的 Screen/Renderer 均在包内，历史 r01～r16 共十六枚 jar 保留。
+- **字节码核对**：r16 成品渲染器构造写入 `0.6f` 到重混淆字段 `f_114477_`，`render` 调用映射 `m_110458_`；本地 ForgeGradle `build/reobfJar/mappings.tsrg` 明确 `f_114477_=shadowRadius`、`entityCutoutNoCull(ResourceLocation)→m_110458_`。成品 `FlagControlScreen` 引用 `FlagScreenFit.fit/containsLogical/toDesignX/Y/Delta` 与多选方法；`NativeImageChooser` 类含 WinForms `OpenFileDialog`/`Multiselect` 脚本及 WIN/Swing/AWT 分支。字节码仅证明打包的调用，不等同真实桌面操作或渲染截图。
+- **服务端冒烟**：同短网络超时、离线单 worker `runServer -PsmokeTicks=100` 退出码 0，**BUILD SUCCESSFUL in 30s**；Forge 47.4.0 / MC 1.20.1 / Java 17.0.8，`Done (2.622s)!`，100 tick 后停服保存 overworld、the_end、the_nether，无模组异常，检查后无残留项目 Java 进程。日志仅常规缺失语言 mods.toml、开发缓存/资源 schema 警告；专用服务端无真实客户端、玩家或旗面，不可能验收文件框、GUI 或光影。未伪造原生窗口已实测；建议用 r16 客户端复测 Windows 多选/中文路径/取消、x4 点击四档滑块及按钮、带光影时观察裁切影子。
