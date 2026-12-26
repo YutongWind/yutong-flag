@@ -8,7 +8,8 @@ public record FlagSnapshot(
         BlockPos pos, boolean activated, boolean hasEntity, double entityY, double targetY,
         boolean isMoving, double defaultY, boolean allowed, RequestResult reason,
         String name, String imageId, float offsetX, float offsetY, float offsetZ,
-        float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry, float waveAmplitude) {
+        float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry, float waveAmplitude,
+        boolean canUpload, FlagRedstoneRule redstoneRule) {
 
     public FlagSnapshot {
         pos = pos.immutable();
@@ -17,6 +18,7 @@ public record FlagSnapshot(
         imageId = imageId == null ? "" : imageId;
         symmetry = symmetry == null ? FlagSymmetry.NONE : symmetry;
         waveAmplitude = (float) FlagSoftWave.safeAmplitude(waveAmplitude);
+        redstoneRule = redstoneRule == null ? FlagRedstoneRule.NONE : redstoneRule;
     }
 
     public FlagTransform transform() {
@@ -40,6 +42,8 @@ public record FlagSnapshot(
         buf.writeFloat(this.scale); buf.writeFloat(this.yaw); buf.writeFloat(this.pitch); buf.writeFloat(this.roll);
         buf.writeVarInt(this.symmetry.id());
         buf.writeFloat(this.waveAmplitude);
+        buf.writeBoolean(this.canUpload);
+        buf.writeNbt(FlagRedstoneNbt.save(this.redstoneRule));
     }
 
     public static FlagSnapshot read(FriendlyByteBuf buf) {
@@ -58,7 +62,9 @@ public record FlagSnapshot(
         float yaw = buf.readFloat(), pitch = buf.readFloat(), roll = buf.readFloat();
         FlagSymmetry symmetry = FlagSymmetry.fromId(buf.readVarInt());
         float waveAmplitude = buf.readFloat();
+        boolean canUpload = buf.readBoolean();
+        FlagRedstoneRule rule = FlagRedstoneNbt.load(buf.readNbt());
         return new FlagSnapshot(pos, activated, hasEntity, entityY, targetY, moving, defaultY, allowed, reason,
-                name, image, ox, oy, oz, scale, yaw, pitch, roll, symmetry, waveAmplitude);
+                name, image, ox, oy, oz, scale, yaw, pitch, roll, symmetry, waveAmplitude, canUpload, rule);
     }
 }

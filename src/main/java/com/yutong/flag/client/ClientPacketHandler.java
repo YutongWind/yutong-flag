@@ -6,6 +6,7 @@ import com.yutong.flag.network.FlagStateSyncPacket;
 import com.yutong.flag.network.GallerySyncPacket;
 import com.yutong.flag.network.ImageChunkPacket;
 import com.yutong.flag.network.OpenControlGuiPacket;
+import com.yutong.flag.network.FlagPanelBindResultPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -18,13 +19,20 @@ public final class ClientPacketHandler {
 
     public static void handleOpenGui(OpenControlGuiPacket packet) {
         Minecraft minecraft = Minecraft.getInstance();
-        minecraft.setScreen(new FlagControlScreen(packet.pos(), packet.snapshot()));
+        minecraft.setScreen(new FlagControlScreen(packet.target(), packet.snapshot(), packet.bound(), packet.panelHand()));
     }
 
     public static void handleStateSync(FlagStateSyncPacket packet) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.screen instanceof FlagControlScreen screen && screen.matches(packet.pos())) {
+        if (minecraft.screen instanceof FlagControlScreen screen && screen.matches(packet.target())) {
             screen.applyServerSync(packet.snapshot(), packet.lastResult(), packet.uploadId());
+        }
+    }
+
+    public static void handlePanelBindResult(FlagPanelBindResultPacket packet) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof FlagControlScreen screen) {
+            screen.applyPanelBindResult(packet.result());
         }
     }
 

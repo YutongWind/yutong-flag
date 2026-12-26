@@ -23,6 +23,13 @@ public final class FlagGuiDraft {
     private boolean mirrorVertical;
     private String galleryId = "";
     private boolean previewGallery;
+    private int risingAction;
+    private int fallingAction;
+    private String risingDistance = "";
+    private String risingDuration = "";
+    private String fallingDistance = "";
+    private String fallingDuration = "";
+    private String panelName = "";
 
     public FlagGuiDraft(FlagTransform initial) {
         FlagTransform source = initial == null ? FlagTransform.IDENTITY : initial;
@@ -36,6 +43,46 @@ public final class FlagGuiDraft {
         this.waveDetentIndex = FlagWaveDetents.nearestIndex(source.waveAmplitude());
         this.mirrorHorizontal = source.symmetry().mirrorsU();
         this.mirrorVertical = source.symmetry().mirrorsV();
+    }
+
+    public FlagGuiDraft(FlagTransform initial, FlagRedstoneRule rule) {
+        this(initial);
+        FlagRedstoneRule source = rule == null ? FlagRedstoneRule.NONE : rule;
+        this.risingAction = source.rising().action().ordinal();
+        this.fallingAction = source.falling().action().ordinal();
+        this.risingDistance = number(source.rising().distance());
+        this.risingDuration = number(source.rising().duration());
+        this.fallingDistance = number(source.falling().distance());
+        this.fallingDuration = number(source.falling().duration());
+    }
+
+    private static String number(double value) { return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString(); }
+    public int risingAction() { return this.risingAction; }
+    public int fallingAction() { return this.fallingAction; }
+    public void cycleRisingAction() { this.risingAction = (this.risingAction + 1) % FlagRedstoneAction.values().length; }
+    public void cycleFallingAction() { this.fallingAction = (this.fallingAction + 1) % FlagRedstoneAction.values().length; }
+    public String risingDistance() { return this.risingDistance; }
+    public String risingDuration() { return this.risingDuration; }
+    public String fallingDistance() { return this.fallingDistance; }
+    public String fallingDuration() { return this.fallingDuration; }
+    public void setRisingDistance(String value) { this.risingDistance = value == null ? "" : value; }
+    public void setRisingDuration(String value) { this.risingDuration = value == null ? "" : value; }
+    public void setFallingDistance(String value) { this.fallingDistance = value == null ? "" : value; }
+    public void setFallingDuration(String value) { this.fallingDuration = value == null ? "" : value; }
+    public String panelName() { return this.panelName; }
+    public void setPanelName(String value) { this.panelName = value == null ? "" : value; }
+
+    public FlagRedstoneRule parseRedstoneRule() {
+        try {
+            FlagRedstoneAction rising = FlagRedstoneAction.fromId(this.risingAction);
+            FlagRedstoneAction falling = FlagRedstoneAction.fromId(this.fallingAction);
+            double rd = rising.needsPlan() ? Double.parseDouble(this.risingDistance.trim()) : 0.0D;
+            double rt = rising.needsPlan() ? Double.parseDouble(this.risingDuration.trim()) : 0.0D;
+            double fd = falling.needsPlan() ? Double.parseDouble(this.fallingDistance.trim()) : 0.0D;
+            double ft = falling.needsPlan() ? Double.parseDouble(this.fallingDuration.trim()) : 0.0D;
+            if (!Double.isFinite(rd) || !Double.isFinite(rt) || !Double.isFinite(fd) || !Double.isFinite(ft)) { return null; }
+            return new FlagRedstoneRule(new FlagRedstoneRule.Edge(rising, rd, rt), new FlagRedstoneRule.Edge(falling, fd, ft));
+        } catch (NumberFormatException exception) { return null; }
     }
 
     public String distance() { return this.distance; }

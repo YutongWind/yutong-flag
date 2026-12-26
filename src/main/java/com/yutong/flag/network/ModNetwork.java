@@ -3,6 +3,7 @@ package com.yutong.flag.network;
 import com.yutong.flag.YutongFlag;
 import com.yutong.flag.client.ClientPacketHandler;
 import com.yutong.flag.logic.FlagAction;
+import com.yutong.flag.logic.ControlTarget;
 import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.logic.FlagSnapshot;
 import com.yutong.flag.logic.RequestResult;
@@ -22,8 +23,8 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // r10 carries the per-flag flutter amplitude and correlates upload results with their transfer.
-    private static final String PROTOCOL = "5";
+    // r12: per-core redstone rules and core/panel control targets.
+    private static final String PROTOCOL = "6";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;
@@ -39,12 +40,17 @@ public final class ModNetwork {
         CHANNEL.registerMessage(nextId++, ImageUploadPacket.class, ImageUploadPacket::encode, ImageUploadPacket::decode, ModNetwork::handleUpload, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(nextId++, ImageRequestPacket.class, ImageRequestPacket::encode, ImageRequestPacket::decode, ModNetwork::handleImageRequest, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(nextId++, ImageChunkPacket.class, ImageChunkPacket::encode, ImageChunkPacket::decode, ModNetwork::handleImageChunk, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, FlagRedstonePacket.class, FlagRedstonePacket::encode, FlagRedstonePacket::decode, ModNetwork::handleRedstone, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextId++, FlagPanelBindPacket.class, FlagPanelBindPacket::encode, FlagPanelBindPacket::decode, ModNetwork::handlePanelBind, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextId++, FlagPanelBindResultPacket.class, FlagPanelBindResultPacket::encode, FlagPanelBindResultPacket::decode, ModNetwork::handlePanelBindResult, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendOpenGui(ServerPlayer player, OpenControlGuiPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
     public static void sendToServer(FlagActionRequestPacket packet) { CHANNEL.sendToServer(packet); }
     public static void sendStyleToServer(FlagStylePacket packet) { CHANNEL.sendToServer(packet); }
     public static void sendUploadToServer(ImageUploadPacket packet) { CHANNEL.sendToServer(packet); }
+    public static void sendRedstoneToServer(FlagRedstonePacket packet) { CHANNEL.sendToServer(packet); }
+    public static void sendPanelBindToServer(FlagPanelBindPacket packet) { CHANNEL.sendToServer(packet); }
     public static void requestImage(ImageRequestPacket packet) { CHANNEL.sendToServer(packet); }
     public static void sendSync(ServerPlayer player, FlagStateSyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
     public static void sendGallery(ServerPlayer player, GallerySyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
@@ -58,9 +64,9 @@ public final class ModNetwork {
         context.enqueueWork(() -> { ServerPlayer player = context.getSender(); if (player != null) { action.accept(player); } });
         context.setPacketHandled(true);
     }
-    private static void sendResult(ServerPlayer player, net.minecraft.core.BlockPos pos, RequestResult result) {
-        FlagSnapshot snapshot = FlagService.snapshot(player, pos);
-        sendSync(player, new FlagStateSyncPacket(pos, snapshot, result));
+    public static void sendResult(ServerPlayer player, ControlTarget target, RequestResult result, java.util.UUID uploadId) {
+        FlagSnapshot snapshot = FlagService.snapshot(player, target);
+        sendSync(player, new FlagStateSyncPacket(target, snapshot, result, uploadId));
     }
 
     private static void handleOpen(OpenControlGuiPacket packet, Supplier<NetworkEvent.Context> ctx) {
@@ -75,18 +81,38 @@ public final class ModNetwork {
     private static void handleImageChunk(ImageChunkPacket packet, Supplier<NetworkEvent.Context> ctx) {
         client(ctx.get(), () -> ClientPacketHandler.handleImageChunk(packet));
     }
+    private static void handlePanelBindResult(FlagPanelBindResultPacket packet, Supplier<NetworkEvent.Context> ctx) {
+        client(ctx.get(), () -> ClientPacketHandler.handlePanelBindResult(packet));
+    }
     private static void handleAction(FlagActionRequestPacket packet, Supplier<NetworkEvent.Context> ctx) {
         server(ctx, player -> {
             FlagAction action = FlagAction.fromId(packet.actionId());
-            RequestResult result = FlagService.execute(player, packet.pos(), action, packet.distance(), packet.duration());
-            sendResult(player, packet.pos(), result);
+            RequestResult result = FlagService.execute(player, packet.target(), action, packet.distance(), packet.duration());
+            sendResult(player, packet.target(), result, null);
         });
     }
     private static void handleStyle(FlagStylePacket packet, Supplier<NetworkEvent.Context> ctx) {
         server(ctx, player -> {
-            RequestResult result = FlagService.applyStyle(player, packet.pos(), packet.imageId(), packet.ox(), packet.oy(),
+            RequestResult result = FlagService.applyStyle(player, packet.target(), packet.imageId(), packet.ox(), packet.oy(),
                     packet.oz(), packet.scale(), packet.yaw(), packet.pitch(), packet.roll(), packet.waveAmplitude(), packet.symmetry());
-            sendResult(player, packet.pos(), result);
+            sendResult(player, packet.target(), result, null);
+        });
+    }
+    private static void handleRedstone(FlagRedstonePacket packet, Supplier<NetworkEvent.Context> ctx) {
+        server(ctx, player -> {
+            RequestResult result = FlagService.setRedstoneRule(player, packet.target(), packet.rule());
+            sendResult(player, packet.target(), result, null);
+        });
+    }
+    private static void handlePanelBind(FlagPanelBindPacket packet, Supplier<NetworkEvent.Context> ctx) {
+        server(ctx, player -> {
+            RequestResult result = FlagService.bindPanelByName(player, packet.hand(), packet.name());
+            if (result == RequestResult.OK) {
+                com.yutong.flag.item.FlagControlPanelItem.openPanel(player,
+                        packet.hand() == 1 ? net.minecraft.world.InteractionHand.OFF_HAND : net.minecraft.world.InteractionHand.MAIN_HAND);
+            } else {
+                CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new FlagPanelBindResultPacket(packet.hand(), result));
+            }
         });
     }
     private static void handleUpload(ImageUploadPacket packet, Supplier<NetworkEvent.Context> ctx) {

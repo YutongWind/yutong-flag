@@ -2,6 +2,9 @@ package com.yutong.flag.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.yutong.flag.logic.FlagAction;
+import com.yutong.flag.logic.ControlTarget;
+import com.yutong.flag.logic.FlagRedstoneAction;
+import com.yutong.flag.logic.FlagRedstoneRule;
 import com.yutong.flag.logic.FlagGuiDraft;
 import com.yutong.flag.logic.FlagSnapshot;
 import com.yutong.flag.logic.FlagTransform;
@@ -10,6 +13,8 @@ import com.yutong.flag.network.FlagActionRequestPacket;
 import com.yutong.flag.network.FlagStylePacket;
 import com.yutong.flag.network.ImageUploadPacket;
 import com.yutong.flag.network.ModNetwork;
+import com.yutong.flag.network.FlagRedstonePacket;
+import com.yutong.flag.network.FlagPanelBindPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -43,7 +48,7 @@ import java.util.regex.Pattern;
 @OnlyIn(Dist.CLIENT)
 public class FlagControlScreen extends Screen {
     private static final int PANEL_W = 600;
-    private static final int PANEL_H = 360;
+    private static final int PANEL_H = 384;
     private static final int BG = 0xF0131D2B;
     private static final int BORDER = 0xFF3D5675;
     private static final int ACCENT = 0xFFFF5D55;
@@ -58,7 +63,9 @@ public class FlagControlScreen extends Screen {
     private static final Map<String, FlagGuiDraft> DRAFTS = new HashMap<>();
     private static List<String> GALLERY_IDS = List.of();
 
-    private final BlockPos polePos;
+    private final ControlTarget target;
+    private final boolean bound;
+    private final int panelHand;
     private final FlagGuiDraft draft;
     private FlagSnapshot snapshot;
     private RequestResult lastResult;
@@ -92,6 +99,14 @@ public class FlagControlScreen extends Screen {
     private boolean hasLocalPreview;
     private boolean showingLocalPreview;
     private PendingUpload pendingUpload;
+    private boolean redstonePage;
+    private Button pageButton;
+    private Button risingButton;
+    private Button fallingButton;
+    private Button saveRedstoneButton;
+    private final List<EditBox> redstoneBoxes = new ArrayList<>();
+    private EditBox panelNameBox;
+    private Button bindPanelButton;
 
     private static final class PendingUpload {
         final UUID transferId;
@@ -106,25 +121,25 @@ public class FlagControlScreen extends Screen {
         }
     }
 
-    public FlagControlScreen(BlockPos polePos, FlagSnapshot snapshot) {
+    public FlagControlScreen(ControlTarget target, FlagSnapshot snapshot, boolean bound, int panelHand) {
         super(Component.translatable("gui.yutong_flag.title"));
-        this.polePos = polePos.immutable();
+        this.target = target;
         this.snapshot = snapshot;
+        this.bound = bound;
+        this.panelHand = panelHand;
         this.lastResult = snapshot.reason();
-        String key = sessionKey(polePos);
+        String key = sessionKey(target);
         FlagGuiDraft existing = DRAFTS.get(key);
         if (existing == null) {
-            existing = new FlagGuiDraft(snapshot.transform());
+            existing = new FlagGuiDraft(snapshot.transform(), snapshot.redstoneRule());
             existing.updateGallery(GALLERY_IDS);
             DRAFTS.put(key, existing);
         }
         this.draft = existing;
     }
 
-    private static String sessionKey(BlockPos pos) {
-        Minecraft minecraft = Minecraft.getInstance();
-        String dimension = minecraft.level == null ? "" : minecraft.level.dimension().location().toString();
-        return dimension + "|" + pos.asLong();
+    private static String sessionKey(ControlTarget target) {
+        return target.dimension() + "|" + target.pos().asLong() + "|" + (target.remote() ? "remote" : "core");
     }
 
     /** Called by the client session event on logout so no values leak into another world/session. */
@@ -133,8 +148,8 @@ public class FlagControlScreen extends Screen {
         GALLERY_IDS = List.of();
     }
 
-    public boolean matches(BlockPos pos) {
-        return this.polePos.equals(pos);
+    public boolean matches(ControlTarget target) {
+        return this.target.equals(target);
     }
 
     /** Called from the client packet handler on the render thread. */
@@ -156,6 +171,11 @@ public class FlagControlScreen extends Screen {
         this.updateControls();
     }
 
+    public void applyPanelBindResult(RequestResult result) {
+        this.lastResult = result;
+        this.updateControls();
+    }
+
     public void applyGallery(List<String> ids) {
         GALLERY_IDS = List.copyOf(ids);
         this.draft.updateGallery(GALLERY_IDS);
@@ -166,6 +186,10 @@ public class FlagControlScreen extends Screen {
     protected void init() {
         int x = panelX();
         int y = panelY();
+        if (this.redstonePage) {
+            this.initRedstonePage(x, y);
+            return;
+        }
         this.distanceBox = numberBox(x + 14, y + 106, 80, "gui.yutong_flag.distance", this.draft.distance());
         this.distanceBox.setResponder(this.draft::setDistance);
         this.durationBox = numberBox(x + 110, y + 106, 80, "gui.yutong_flag.duration", this.draft.duration());
@@ -233,7 +257,65 @@ public class FlagControlScreen extends Screen {
                 b -> applyCurrentTransform());
         this.clearImageButton = addButton(rx + 166, y + 298, 160, 18, "gui.yutong_flag.clear_image",
                 b -> clearImage());
+        this.pageButton = addButton(rx + 150, y + 132, 176, 18, "gui.yutong_flag.redstone.open", b -> {
+            this.redstonePage = true;
+            this.rebuildWidgets();
+        });
+        if (this.panelHand >= 0) {
+            EditBox name = new EditBox(this.font, x + 14, y + 360, 294, 16, Component.translatable("gui.yutong_flag.panel.bind_hint"));
+            name.setMaxLength(32);
+            name.setHint(Component.translatable("gui.yutong_flag.panel.bind_hint").withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+            name.setValue(this.draft.panelName());
+            name.setResponder(this.draft::setPanelName);
+            this.panelNameBox = name;
+            this.addRenderableWidget(name);
+            this.bindPanelButton = addButton(x + 316, y + 359, 140, 18, "gui.yutong_flag.panel.bind", b -> {
+                this.draft.setPanelName(name.getValue());
+                ModNetwork.sendPanelBindToServer(new FlagPanelBindPacket(this.panelHand, name.getValue()));
+            });
+        }
         this.updateControls();
+    }
+
+    private void initRedstonePage(int x, int y) {
+        this.redstoneBoxes.clear();
+        this.risingButton = addButton(x + 14, y + 112, 120, 18, "gui.yutong_flag.redstone.action.none", b -> {
+            this.draft.cycleRisingAction();
+            this.updateControls();
+        });
+        this.fallingButton = addButton(x + 14, y + 168, 120, 18, "gui.yutong_flag.redstone.action.none", b -> {
+            this.draft.cycleFallingAction();
+            this.updateControls();
+        });
+        this.risingDistanceBox = redstoneBox(x + 148, y + 114, 84, "gui.yutong_flag.redstone.distance", this.draft.risingDistance(), this.draft::setRisingDistance);
+        this.risingDurationBox = redstoneBox(x + 240, y + 114, 84, "gui.yutong_flag.redstone.duration", this.draft.risingDuration(), this.draft::setRisingDuration);
+        this.fallingDistanceBox = redstoneBox(x + 148, y + 170, 84, "gui.yutong_flag.redstone.distance", this.draft.fallingDistance(), this.draft::setFallingDistance);
+        this.fallingDurationBox = redstoneBox(x + 240, y + 170, 84, "gui.yutong_flag.redstone.duration", this.draft.fallingDuration(), this.draft::setFallingDuration);
+        this.saveRedstoneButton = addButton(x + 14, y + 222, 180, 18, "gui.yutong_flag.redstone.save", b -> {
+            FlagRedstoneRule rule = this.draft.parseRedstoneRule();
+            if (rule == null) {
+                this.lastResult = RequestResult.INVALID_PARAMS;
+                return;
+            }
+            ModNetwork.sendRedstoneToServer(FlagRedstonePacket.of(this.target, rule));
+        });
+        this.pageButton = addButton(x + 408, y + 222, 178, 18, "gui.yutong_flag.redstone.close", b -> {
+            this.redstonePage = false;
+            this.rebuildWidgets();
+        });
+        this.updateControls();
+    }
+
+    private EditBox risingDistanceBox;
+    private EditBox risingDurationBox;
+    private EditBox fallingDistanceBox;
+    private EditBox fallingDurationBox;
+
+    private EditBox redstoneBox(int x, int y, int width, String labelKey, String value, java.util.function.Consumer<String> responder) {
+        EditBox box = numberBox(x, y, width, labelKey, value);
+        box.setResponder(responder);
+        this.redstoneBoxes.add(box);
+        return box;
     }
 
     private Button addButton(int x, int y, int width, int height, String key, Button.OnPress press) {
@@ -263,6 +345,10 @@ public class FlagControlScreen extends Screen {
     }
 
     private void updateControls() {
+        if (this.redstonePage) {
+            this.updateRedstoneControls();
+            return;
+        }
         if (this.distanceBox == null) {
             return;
         }
@@ -283,8 +369,11 @@ public class FlagControlScreen extends Screen {
         this.stopButton.active = writable;
         this.resetButton.active = writable;
         this.refreshButton.active = this.pendingUpload == null;
+        if (this.pageButton != null) { this.pageButton.active = this.pendingUpload == null; }
+        if (this.bindPanelButton != null) { this.bindPanelButton.active = this.pendingUpload == null; }
         this.chooseLocalButton.active = writable;
-        this.uploadButton.active = writable && this.hasLocalPreview && this.localPngBytes != null;
+        this.uploadButton.active = writable && this.snapshot.canUpload()
+                && this.hasLocalPreview && this.localPngBytes != null;
         this.applyTransformButton.active = writable;
         this.applyWaveButton.active = writable;
         this.mirrorHorizontalButton.active = writable;
@@ -312,6 +401,24 @@ public class FlagControlScreen extends Screen {
         }
     }
 
+    private void updateRedstoneControls() {
+        if (this.risingButton == null) { return; }
+        boolean editable = this.snapshot.allowed() && this.pendingUpload == null;
+        this.risingButton.active = editable;
+        this.fallingButton.active = editable;
+        this.saveRedstoneButton.active = editable;
+        for (EditBox box : this.redstoneBoxes) { box.setEditable(editable); }
+        FlagRedstoneAction rising = FlagRedstoneAction.fromId(this.draft.risingAction());
+        FlagRedstoneAction falling = FlagRedstoneAction.fromId(this.draft.fallingAction());
+        this.risingButton.setMessage(Component.translatable("gui.yutong_flag.redstone.action." + rising.name().toLowerCase(Locale.ROOT)));
+        this.fallingButton.setMessage(Component.translatable("gui.yutong_flag.redstone.action." + falling.name().toLowerCase(Locale.ROOT)));
+        this.risingDistanceBox.setEditable(editable && rising.needsPlan());
+        this.risingDurationBox.setEditable(editable && rising.needsPlan());
+        this.fallingDistanceBox.setEditable(editable && falling.needsPlan());
+        this.fallingDurationBox.setEditable(editable && falling.needsPlan());
+        if (this.pageButton != null) { this.pageButton.active = this.pendingUpload == null; }
+    }
+
     private void sendMove() {
         double distance;
         double duration;
@@ -322,12 +429,12 @@ public class FlagControlScreen extends Screen {
             this.lastResult = RequestResult.INVALID_PARAMS;
             return;
         }
-        ModNetwork.sendToServer(new FlagActionRequestPacket(this.polePos,
+        ModNetwork.sendToServer(new FlagActionRequestPacket(this.target,
                 (this.draft.moveUp() ? FlagAction.MOVE_UP : FlagAction.MOVE_DOWN).ordinal(), distance, duration));
     }
 
     private void sendAction(FlagAction action) {
-        ModNetwork.sendToServer(new FlagActionRequestPacket(this.polePos, action.ordinal(), 0.0D, 0.0D));
+        ModNetwork.sendToServer(new FlagActionRequestPacket(this.target, action.ordinal(), 0.0D, 0.0D));
     }
 
     private FlagTransform readTransform() {
@@ -381,7 +488,7 @@ public class FlagControlScreen extends Screen {
         this.hasLocalPreview = false;
         this.showingLocalPreview = false;
         this.draft.setPreviewGallery(false);
-        ModNetwork.sendStyleToServer(new FlagStylePacket(this.polePos, imageId, transform.offsetX(),
+        ModNetwork.sendStyleToServer(new FlagStylePacket(this.target, imageId, transform.offsetX(),
                 transform.offsetY(), transform.offsetZ(), transform.scale(), transform.yaw(),
                 transform.pitch(), transform.roll(), transform.waveAmplitude(), transform.symmetry()));
     }
@@ -442,7 +549,8 @@ public class FlagControlScreen extends Screen {
     }
 
     private void startUpload() {
-        if (!this.writable() || this.localPngBytes == null || this.localPngBytes.length == 0) {
+        if (!this.writable() || !this.snapshot.canUpload()
+                || this.localPngBytes == null || this.localPngBytes.length == 0) {
             return;
         }
         int total = (this.localPngBytes.length + ClientImageCache.CHUNK_BYTES - 1) / ClientImageCache.CHUNK_BYTES;
@@ -482,7 +590,7 @@ public class FlagControlScreen extends Screen {
             int from = index * ClientImageCache.CHUNK_BYTES;
             int to = Math.min(this.pendingUpload.bytes.length, from + ClientImageCache.CHUNK_BYTES);
             byte[] part = Arrays.copyOfRange(this.pendingUpload.bytes, from, to);
-            ModNetwork.sendUploadToServer(new ImageUploadPacket(this.pendingUpload.transferId, this.polePos,
+            ModNetwork.sendUploadToServer(new ImageUploadPacket(this.pendingUpload.transferId, this.target,
                     this.pendingUpload.totalChunks, index, part));
         }
         this.updateControls();
@@ -511,6 +619,11 @@ public class FlagControlScreen extends Screen {
         graphics.fill(x, y, x + PANEL_W, y + PANEL_H, BG);
         graphics.fill(x + 12, y + 21, x + PANEL_W - 12, y + 22, BORDER);
         graphics.drawCenteredString(this.font, this.title, x + PANEL_W / 2, y + 8, ACCENT);
+        if (this.redstonePage) {
+            this.renderRedstone(graphics, x, y);
+            super.render(graphics, mouseX, mouseY, partialTicks);
+            return;
+        }
 
         int lx = x + 14;
         String name = this.snapshot.name().isEmpty() ? "-" : this.snapshot.name();
@@ -560,6 +673,8 @@ public class FlagControlScreen extends Screen {
                     + this.lastResult.name().toLowerCase(Locale.ROOT)));
             graphics.drawString(this.font, result, lx, statusY,
                     ERROR_COLOR, false);
+        } else if (this.snapshot.allowed() && !this.snapshot.canUpload()) {
+            graphics.drawString(this.font, tr("gui.yutong_flag.upload_op_only"), lx, statusY, ACCENT, false);
         } else if (this.showingLocalPreview && this.hasLocalPreview) {
             graphics.drawString(this.font, tr("gui.yutong_flag.local_ready"), lx, statusY, ACCENT, false);
         } else {
@@ -567,12 +682,46 @@ public class FlagControlScreen extends Screen {
                     + this.lastResult.name().toLowerCase(Locale.ROOT)));
             graphics.drawString(this.font, result, lx, statusY, OK_COLOR, false);
         }
-        String hint = this.snapshot.allowed()
-                ? tr("gui.yutong_flag.server_note")
-                : tr("gui.yutong_flag.readonly_hint", tr("message.yutong_flag.result."
-                        .concat(this.snapshot.reason().name().toLowerCase(Locale.ROOT))));
+        String hint = this.panelHand >= 0
+                ? tr(this.bound && this.snapshot.name().isEmpty() ? "gui.yutong_flag.panel.stale"
+                : this.bound ? "gui.yutong_flag.panel.bound" : "gui.yutong_flag.panel.unbound")
+                : this.snapshot.allowed()
+                    ? tr("gui.yutong_flag.server_note")
+                    : tr("gui.yutong_flag.readonly_hint", tr("message.yutong_flag.result."
+                            .concat(this.snapshot.reason().name().toLowerCase(Locale.ROOT))));
         graphics.drawString(this.font, hint, lx, y + 340, MUTED, false);
         super.render(graphics, mouseX, mouseY, partialTicks);
+    }
+
+    private void renderRedstone(GuiGraphics graphics, int x, int y) {
+        int lx = x + 14;
+        graphics.drawString(this.font, tr("gui.yutong_flag.redstone.title", this.snapshot.name().isEmpty() ? "-" : this.snapshot.name()),
+                lx, y + 32, VALUE, false);
+        graphics.drawString(this.font, tr("gui.yutong_flag.redstone.hint"), lx, y + 48, MUTED, false);
+        graphics.drawString(this.font, tr("gui.yutong_flag.redstone.rising"), lx, y + 78, this.snapshot.allowed() ? OK_COLOR : MUTED, false);
+        label(graphics, x + 148, y + 100, "gui.yutong_flag.redstone.distance");
+        label(graphics, x + 240, y + 100, "gui.yutong_flag.redstone.duration");
+        graphics.drawString(this.font, tr("gui.yutong_flag.redstone.falling"), lx, y + 140, VALUE, false);
+        label(graphics, x + 148, y + 156, "gui.yutong_flag.redstone.distance");
+        label(graphics, x + 240, y + 156, "gui.yutong_flag.redstone.duration");
+        graphics.drawString(this.font, tr("gui.yutong_flag.redstone.sample"), lx, y + 200, MUTED, false);
+        if (this.lastResult != RequestResult.OK) {
+            graphics.drawString(this.font, tr("gui.yutong_flag.result", tr("message.yutong_flag.result."
+                    + this.lastResult.name().toLowerCase(Locale.ROOT))), lx, y + 250, ERROR_COLOR, false);
+        } else {
+            graphics.drawString(this.font, tr("gui.yutong_flag.result", tr("message.yutong_flag.result.ok")), lx, y + 250, OK_COLOR, false);
+        }
+        if (!this.snapshot.allowed()) {
+            graphics.drawString(this.font, tr("gui.yutong_flag.readonly_hint", tr("message.yutong_flag.result."
+                    .concat(this.snapshot.reason().name().toLowerCase(Locale.ROOT)))), lx, y + 270, MUTED, false);
+        } else {
+            graphics.drawString(this.font, tr("gui.yutong_flag.redstone.applied", tr("gui.yutong_flag.redstone.saved_rising", actionName(this.snapshot.redstoneRule().rising().action())),
+                    tr("gui.yutong_flag.redstone.saved_falling", actionName(this.snapshot.redstoneRule().falling().action()))), lx, y + 270, MUTED, false);
+        }
+    }
+
+    private static String actionName(FlagRedstoneAction action) {
+        return tr("gui.yutong_flag.redstone.action." + action.name().toLowerCase(Locale.ROOT));
     }
 
     private void renderPreview(GuiGraphics graphics, int bx, int by, int boxWidth, int boxHeight) {

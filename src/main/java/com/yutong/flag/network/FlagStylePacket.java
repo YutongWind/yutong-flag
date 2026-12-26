@@ -1,30 +1,30 @@
 package com.yutong.flag.network;
 
-import net.minecraft.core.BlockPos;
+import com.yutong.flag.logic.ControlTarget;
+import com.yutong.flag.logic.FlagSymmetry;
 import net.minecraft.network.FriendlyByteBuf;
 
-/** Full, non-optimistic appearance submission from the local GUI. */
-public record FlagStylePacket(BlockPos pos, String imageId, float ox, float oy, float oz,
-                              float scale, float yaw, float pitch, float roll,
-                              float waveAmplitude,
-                              com.yutong.flag.logic.FlagSymmetry symmetry) {
+/** Full appearance submission, addressed to either the core GUI or the bound handheld panel. */
+public record FlagStylePacket(ControlTarget target, String imageId, float ox, float oy, float oz,
+                              float scale, float yaw, float pitch, float roll, float waveAmplitude, FlagSymmetry symmetry) {
     public FlagStylePacket {
-        pos = pos.immutable(); imageId = imageId == null ? "" : imageId;
-        symmetry = symmetry == null ? com.yutong.flag.logic.FlagSymmetry.NONE : symmetry;
+        imageId = imageId == null ? "" : imageId;
+        symmetry = symmetry == null ? FlagSymmetry.NONE : symmetry;
     }
     public void encode(FriendlyByteBuf buf) {
-        buf.writeBlockPos(pos); buf.writeUtf(imageId, 64);
-        buf.writeFloat(ox); buf.writeFloat(oy); buf.writeFloat(oz); buf.writeFloat(scale);
-        buf.writeFloat(yaw); buf.writeFloat(pitch); buf.writeFloat(roll);
-        buf.writeFloat(waveAmplitude);
-        buf.writeVarInt(symmetry.id());
+        this.target.write(buf);
+        buf.writeUtf(this.imageId, 64);
+        buf.writeFloat(this.ox); buf.writeFloat(this.oy); buf.writeFloat(this.oz); buf.writeFloat(this.scale);
+        buf.writeFloat(this.yaw); buf.writeFloat(this.pitch); buf.writeFloat(this.roll);
+        buf.writeFloat(this.waveAmplitude);
+        buf.writeVarInt(this.symmetry.id());
     }
     public static FlagStylePacket decode(FriendlyByteBuf buf) {
-        BlockPos pos = buf.readBlockPos(); String image = buf.readUtf(64);
+        ControlTarget target = ControlTarget.read(buf);
+        String image = buf.readUtf(64);
         float ox = buf.readFloat(), oy = buf.readFloat(), oz = buf.readFloat(), scale = buf.readFloat();
-        float yaw = buf.readFloat(), pitch = buf.readFloat(), roll = buf.readFloat();
-        float waveAmplitude = buf.readFloat();
-        var symmetry = com.yutong.flag.logic.FlagSymmetry.fromId(buf.readVarInt());
-        return new FlagStylePacket(pos, image, ox, oy, oz, scale, yaw, pitch, roll, waveAmplitude, symmetry);
+        float yaw = buf.readFloat(), pitch = buf.readFloat(), roll = buf.readFloat(), amplitude = buf.readFloat();
+        FlagSymmetry symmetry = FlagSymmetry.fromId(buf.readVarInt());
+        return new FlagStylePacket(target, image, ox, oy, oz, scale, yaw, pitch, roll, amplitude, symmetry);
     }
 }

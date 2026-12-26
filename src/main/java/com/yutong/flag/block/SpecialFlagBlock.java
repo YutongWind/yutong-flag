@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.SimpleWaterloggedBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -133,6 +134,15 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
         return new SpecialFlagBlockEntity(pos, state);
     }
 
+    @Nullable
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state,
+                                                                  net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
+        if (level.isClientSide) { return null; }
+        return (level1, pos, state1, entity) -> SpecialFlagBlockEntity.serverTick(level1, pos, state1, (SpecialFlagBlockEntity) entity);
+    }
+
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
@@ -142,6 +152,19 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
         if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer serverPlayer)
                 || !(level.getBlockEntity(pos) instanceof SpecialFlagBlockEntity pole)) {
             return InteractionResult.PASS;
+        }
+        InteractionHand panelHand = player.getMainHandItem().getItem() instanceof com.yutong.flag.item.FlagControlPanelItem
+                ? InteractionHand.MAIN_HAND : player.getOffhandItem().getItem() instanceof com.yutong.flag.item.FlagControlPanelItem
+                ? InteractionHand.OFF_HAND : null;
+        if (panelHand != null) {
+            if (!player.isShiftKeyDown()) {
+                com.yutong.flag.item.FlagControlPanelItem.openPanel(serverPlayer, panelHand);
+                return InteractionResult.CONSUME;
+            }
+            if (pole.isActivated() && pole.getRecord() != null) {
+                boolean rebound = com.yutong.flag.item.FlagControlPanelItem.bindToCore(serverPlayer, panelHand, pole.getRecord());
+                return rebound ? InteractionResult.CONSUME : InteractionResult.FAIL;
+            }
         }
         ItemStack mainHand = player.getMainHandItem();
         boolean holdingStar = mainHand.is(Items.NETHER_STAR);
@@ -174,7 +197,7 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
             return false;
         }
         FlagSnapshot snapshot = FlagService.snapshot(player, pos);
-        ModNetwork.sendOpenGui(player, new OpenControlGuiPacket(pos, snapshot));
+        ModNetwork.sendOpenGui(player, new OpenControlGuiPacket(com.yutong.flag.logic.ControlTarget.core(player.serverLevel().dimension(), pos), snapshot, true, -1));
         FlagService.sendGallery(player);
         return true;
     }

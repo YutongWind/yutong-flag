@@ -1,0 +1,101 @@
+package com.yutong.flag.item;
+
+import com.yutong.flag.logic.ControlTarget;
+import com.yutong.flag.logic.FlagRecord;
+import com.yutong.flag.logic.FlagService;
+import com.yutong.flag.network.ModNetwork;
+import com.yutong.flag.network.OpenControlGuiPacket;
+import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Handheld remote bound to one flag UUID. Rebinding changes only this stack, never the flag's saved data. */
+public final class FlagControlPanelItem extends Item {
+    public static final String TAG_ID = "BoundFlag";
+    public static final String TAG_NAME = "BoundName";
+
+    public FlagControlPanelItem(Properties properties) { super(properties); }
+
+    @Nullable
+    public static UUID boundId(ItemStack stack) {
+        if (stack == null || !(stack.getItem() instanceof FlagControlPanelItem)) { return null; }
+        CompoundTag tag = stack.getTag();
+        return tag != null && tag.hasUUID(TAG_ID) ? tag.getUUID(TAG_ID) : null;
+    }
+
+    public static void setBinding(ItemStack stack, UUID id, String name) {
+        CompoundTag tag = stack.getOrCreateTag();
+        tag.putUUID(TAG_ID, id);
+        tag.putString(TAG_NAME, name);
+    }
+
+    public static void clearBinding(ItemStack stack) {
+        if (stack.getTag() == null) { return; }
+        stack.getTag().remove(TAG_ID);
+        stack.getTag().remove(TAG_NAME);
+    }
+
+    public static boolean bindToCore(ServerPlayer player, InteractionHand hand, FlagRecord record) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!(stack.getItem() instanceof FlagControlPanelItem) || record == null) { return false; }
+        setBinding(stack, record.id(), record.name());
+        player.displayClientMessage(Component.translatable("message.yutong_flag.panel_bound", record.name()).withStyle(ChatFormatting.GREEN), true);
+        return true;
+    }
+
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (player instanceof ServerPlayer server) { openPanel(server, hand); }
+        return InteractionResultHolder.success(stack);
+    }
+
+    /** Always opens a screen, including when the stored UUID is unbound or its old flag was destroyed. */
+    public static void openPanel(ServerPlayer player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (!(stack.getItem() instanceof FlagControlPanelItem)) { return; }
+        UUID id = boundId(stack);
+        int handOrdinal = hand == InteractionHand.OFF_HAND ? 1 : 0;
+        boolean canUpload = player.hasPermissions(com.yutong.flag.config.FlagConfig.requiredPermissionLevel());
+        if (id == null) {
+            ModNetwork.sendOpenGui(player, new OpenControlGuiPacket(ControlTarget.unboundPanel(),
+                    FlagService.blankSnapshot(net.minecraft.core.BlockPos.ZERO, com.yutong.flag.logic.RequestResult.UNKNOWN_FLAG, canUpload), false, handOrdinal));
+            FlagService.sendGallery(player);
+            return;
+        }
+        com.yutong.flag.logic.FlagDirectorySavedData.Entry entry = com.yutong.flag.logic.FlagDirectorySavedData.get(player.server).findById(id);
+        if (entry == null) {
+            ModNetwork.sendOpenGui(player, new OpenControlGuiPacket(ControlTarget.unboundPanel(),
+                    FlagService.blankSnapshot(net.minecraft.core.BlockPos.ZERO, com.yutong.flag.logic.RequestResult.UNKNOWN_FLAG, canUpload), true, handOrdinal));
+            FlagService.sendGallery(player);
+            return;
+        }
+        ControlTarget target = ControlTarget.panel(entry.dimension(), entry.pole());
+        ModNetwork.sendOpenGui(player, new OpenControlGuiPacket(target, FlagService.snapshot(player, target), true, handOrdinal));
+        FlagService.sendGallery(player);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
+        UUID id = boundId(stack);
+        String name = stack.getTag() == null ? "" : stack.getTag().getString(TAG_NAME);
+        if (id == null) {
+            lines.add(Component.translatable("tooltip.yutong_flag.panel.unbound").withStyle(ChatFormatting.GRAY));
+        } else {
+            lines.add(Component.translatable("tooltip.yutong_flag.panel.bound", name.isEmpty() ? id.toString() : name).withStyle(ChatFormatting.AQUA));
+        }
+        lines.add(Component.translatable("tooltip.yutong_flag.panel.help").withStyle(ChatFormatting.DARK_GRAY));
+    }
+}

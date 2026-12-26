@@ -1,23 +1,19 @@
 package com.yutong.flag.network;
 
+import com.yutong.flag.logic.ControlTarget;
 import com.yutong.flag.logic.FlagSnapshot;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 
-/** Server-to-client: open the control screen with an authoritative snapshot. */
-public record OpenControlGuiPacket(BlockPos pos, FlagSnapshot snapshot) {
-    public OpenControlGuiPacket {
-        pos = pos.immutable();
-    }
-
+/** Server-to-client open request: core GUI or a panel hand. */
+public record OpenControlGuiPacket(ControlTarget target, FlagSnapshot snapshot, boolean bound, int panelHand) {
     public void encode(FriendlyByteBuf buf) {
-        buf.writeBlockPos(this.pos);
+        this.target.write(buf);
         this.snapshot.write(buf);
+        buf.writeBoolean(this.bound);
+        buf.writeByte(this.panelHand);
     }
 
     public static OpenControlGuiPacket decode(FriendlyByteBuf buf) {
-        BlockPos pos = buf.readBlockPos();
-        FlagSnapshot snapshot = FlagSnapshot.read(buf);
-        return new OpenControlGuiPacket(pos, snapshot);
+        return new OpenControlGuiPacket(ControlTarget.read(buf), FlagSnapshot.read(buf), buf.readBoolean(), buf.readUnsignedByte());
     }
 }

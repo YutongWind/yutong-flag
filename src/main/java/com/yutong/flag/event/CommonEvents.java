@@ -27,6 +27,7 @@ public final class CommonEvents {
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
         ServerImageLibrary.ensureGallery();
+        FlagService.migrateLegacy(event.getServer());
         FlagService.reconcileLoaded(event.getServer());
     }
 
