@@ -5,8 +5,10 @@ import com.mojang.blaze3d.shaders.FogShape;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.yutong.flag.YutongFlag;
+import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.entity.FlagEntity;
 import com.yutong.flag.logic.FlagMotion;
+import com.yutong.flag.logic.FlagRenderDistance;
 import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.FlagViewState;
 import com.yutong.flag.logic.FlagViewStore;
@@ -31,9 +33,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * World-space cloth pass, independent of entity tracking distance, chunk
- * renderer visibility and fog. It draws only flags absent from the client's
- * tracked entities; those keep using FlagEntityRenderer with normal shadows.
+ * Bounded world-space cloth pass. Within the locally configured radius it can
+ * reach beyond entity tracking distance, chunk visibility and fog. Outside that
+ * radius it creates no cloth and requests no textures. Nearby tracked flags keep
+ * using FlagEntityRenderer with normal shadows, governed by vanilla rendering.
  */
 @OnlyIn(Dist.CLIENT)
 @Mod.EventBusSubscriber(modid = YutongFlag.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
@@ -75,6 +78,8 @@ public final class FlagWorldRenderer {
         List<FlagViewState> states = VIEWS.forDimension(level.dimension().location().toString());
         if (states.isEmpty()) { return; }
         MOTION.keySet().removeIf(id -> VIEWS.find(id) == null);
+        int maxRenderDistance = FlagConfig.maxRenderDistance();
+        if (maxRenderDistance <= 0) { return; }
 
         List<FlagEntity> trackedEntities = new ArrayList<>();
         for (Entity entity : level.entitiesForRendering()) {
@@ -89,6 +94,11 @@ public final class FlagWorldRenderer {
         List<Placement> placements = new ArrayList<>();
         double farthestReach = 0.0D;
         for (FlagViewState state : states) {
+            double renderY = renderY(state, now);
+            double dx = state.poleX() + 0.5D - camera.x;
+            double dy = renderY - camera.y;
+            double dz = state.poleZ() + 0.5D - camera.z;
+            if (!FlagRenderDistance.isWithin(dx, dy, dz, maxRenderDistance)) { continue; }
             BlockPos pole = new BlockPos(state.poleX(), state.poleY(), state.poleZ());
             // Only the canonical tracked entity draws the near cloth. A stale
             // non-owner must not suppress this pass while that owner is not tracked.
@@ -99,7 +109,6 @@ public final class FlagWorldRenderer {
                 }
             }
             if (trackedOwner != Integer.MAX_VALUE) { continue; }
-            double renderY = renderY(state, now);
             placements.add(new Placement(state, renderY));
             farthestReach = Math.max(farthestReach, reachFromCamera(state, camera, renderY));
         }

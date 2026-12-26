@@ -6,12 +6,13 @@ import net.minecraftforge.fml.config.ModConfig;
 
 import java.nio.file.Path;
 
-/** Reloadable server/common settings. The file and image library share config/yutong_flag/. */
+/** Reloadable common settings. Rendered clients read the distant-pass range from their own file. */
 public final class FlagConfig {
     private static final ForgeConfigSpec.Builder B = new ForgeConfigSpec.Builder();
     public static final ForgeConfigSpec.BooleanValue ENABLE_CONTROL_GUI = B.comment("是否允许打开控制界面。").define("enableControlGui", true);
     public static final ForgeConfigSpec.IntValue REQUIRED_PERMISSION_LEVEL = B.comment("上传新图片到服务端和执行 /flag 指令所需的基础权限等级（原版 OP 等级）。").defineInRange("requiredPermissionLevel", 2, 0, 4);
     public static final ForgeConfigSpec.DoubleValue MAX_INTERACT_DISTANCE = B.comment("操作本地核心时的最大交互距离（格）。").defineInRange("maxInteractDistance", 8.0, 0.5, 128.0);
+    public static final ForgeConfigSpec.IntValue MAX_RENDER_DISTANCE = B.comment("客户端独立远景通道的旗帜最大绘制距离（格，从相机到旗杆上的旗面起点）。默认 32；超出不生成旗布也不请求贴图，设为 0 关闭独立远景通道。近距正常实体渲染由原版控制，不受此项限制；联机时各客户端使用自己的配置。").defineInRange("maxRenderDistance", 32, 0, 1024);
     public static final ForgeConfigSpec.DoubleValue MAX_MOVE_DISTANCE = B.comment("单次移动请求允许的最大距离（格）。").defineInRange("maxMoveDistance", 64.0, 0.0, 1024.0);
     public static final ForgeConfigSpec.DoubleValue MAX_MOVE_TIME = B.comment("单次移动允许的最大持续时间（秒）。").defineInRange("maxMoveTime", 600.0, 0.05, 3600.0);
     public static final ForgeConfigSpec.DoubleValue MIN_MOVE_TIME = B.comment("单次移动允许的最短持续时间（秒）。").defineInRange("minMoveTime", 0.1, 0.01, 600.0);
@@ -40,6 +41,7 @@ public final class FlagConfig {
     public static boolean enableControlGui() { return ENABLE_CONTROL_GUI.get(); }
     public static int requiredPermissionLevel() { return REQUIRED_PERMISSION_LEVEL.get(); }
     public static double maxInteractDistance() { return MAX_INTERACT_DISTANCE.get(); }
+    public static int maxRenderDistance() { return MAX_RENDER_DISTANCE.get(); }
     public static double maxMoveDistance() { return MAX_MOVE_DISTANCE.get(); }
     public static double maxMoveTime() { return MAX_MOVE_TIME.get(); }
     public static double minMoveTime() { return MIN_MOVE_TIME.get(); }
