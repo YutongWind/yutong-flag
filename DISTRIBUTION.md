@@ -11,10 +11,10 @@
 | 模组 ID / 命名空间 | `yutong_flag` |
 | 作者 | YuTong_wind |
 | 邮箱 | lmk554487857@outlook |
-| GitHub 地址 | |
+| GitHub 地址 | [YutongWind/yutong-flag](https://github.com/YutongWind/yutong-flag) |
 | 许可 | [个人使用许可 1.0](LICENSE)（仅限个人、非商业使用；修改与服务器部署须获授权） |
 | 适用环境 | Minecraft Java Edition 1.20.1 · Forge 47.4.0 及以上 |
-| 当前版本 | `0.1.0-r17` |
+| 当前版本 | `0.1.0-r21` |
 
 ## 简介
 
@@ -48,6 +48,6 @@
 - Forge 模组显示名：`Yutong's Flag`（Forge 1.20.1 的 `mods.toml` 显示名字段不随客户端语言切换；中文客户端中，模组控制台标题、独立创造物品栏名称与相关界面显示“雨桐的旗帜”，英文客户端显示 `Yutong's Flag`）。
 - 控制台标题：中文“雨桐的旗帜 · 控制台”，英文 `Yutong's Flag · Control Console`。
 - 独立创造物品栏：中文“雨桐的旗帜”，英文 `Yutong's Flag`。
-- `modId` 与全部资源命名空间保持 `yutong_flag`；发布文件名 `yutong-flag-0.1.0-r17.jar` 是归档名，不是模组 ID。r17 网络协议仍为 `9`，配置键、默认值、行为和存档均不变，推荐客户端与服务端同时换用 r17。
-- 作者署名、邮箱与简介用于发布资料；Forge 元数据包含作者 `YuTong_wind` 与英文简介。GitHub 地址暂未填写，补充后再更新发布页及元数据。
+- `modId` 与全部资源命名空间保持 `yutong_flag`；发布文件名 `yutong-flag-0.1.0-r21.jar` 是归档名，不是模组 ID。r21 网络协议仍为 `9`，配置键、默认值、行为和存档均不变，推荐客户端与服务端同时使用 r21。
+- 作者署名、邮箱与简介用于发布资料；Forge 元数据包含作者 `YuTong_wind`、英文简介，以及 `displayURL="https://github.com/YutongWind/yutong-flag"` 和 `issueTrackerURL="https://github.com/YutongWind/yutong-flag/issues"`。游戏内模组列表的项目页面与问题反馈入口分别打开仓库主页和 Issues 页面，不包含自动更新检查或后台上传。
 - 授权以 [LICENSE](LICENSE) 全文为准，不使用 MIT 或其它开源许可。
