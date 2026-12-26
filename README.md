@@ -1,226 +1,194 @@
+<a id="top-zh"></a>
+
 # Yutong's Flag · 雨桐的旗帜
 
-Minecraft **1.20.1 / Forge** 的可定制旗杆与旗面模组。当前版本 **0.1.0-r17（配置说明中文化）**，mod id `yutong_flag`。客户端和服务端都要安装同一个 jar；r17 沿用 r16 的网络协议 `9`，配置键、默认值及运行行为不变，推荐两端使用 r17。
+A Minecraft Forge mod for building, customizing, and automating flags.
 
-原始需求见 [开发要求文档](开发要求文档.md)；实现、验证范围与已知边界见 [DEVELOPMENT.md](DEVELOPMENT.md)；可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)；使用权利与限制以 [个人使用许可](LICENSE) 为准（**仅限个人、非商业使用；未经授权不得修改或在服务器使用**）。
+一个用于搭建、定制和自动化控制旗帜的 Minecraft Forge 模组。
 
-## 功能
+**中文** · [English](#english)
 
-- **四段独立模型**：由提供的 64 像素旗杆模型拆成四个 16×16×16 方块，保留原贴图、原色、原几何比例与角度。四段各有物品、掉落表、碰撞/选中形状与模型。
-- **完整塔形才可激活**：从下到上必须连续为 `底座 → 特殊杆 → 加高杆（至少一根，可多根）→ 顶饰`。中间出现空气、水或任何其它方块都不成立；顶饰上方的方块不属于塔身。
-- **激活即自动绑定**：手持下界之星右键结构完整的特殊杆，服务端复查结构后生存消耗一个、创造不消耗；自动创建唯一名称并生成绑定实体。摇把为静态模型，激活前后外观不变。
-- **朝向随放置方向**：特殊杆的摇把、碰撞/选中形状和模型按玩家放置时的水平朝向旋转，摇把位于放置者右手一侧；绑定的旗面以桅杆为竖轴、从杆向放置者右手展开，初始正面朝向放置时面对核心的玩家。
-- **匀速平滑运动**：每个服务端 tick 推进相同的高度步长，每 tick 同步权威位置，客户端在同一运动计划上做连续线性采样；仍保留准星控制及按名称远程 OP 控制。
-- **柔波（r09 调整）**：静止与升降时，所有已显示的旗面（包括无图占位）都会自动呈现柔和的连续波动。**紧贴桅杆的整条系旗边 AB 固定不动**，摆幅从杆侧向自由边 CD 渐强；风的相位从杆侧吹向自由边，而不是固定上缘。自由布面仍有轻微的前后起伏、左右轻摆和提落，并带随斜率变化的柔和明暗。每张旗面以 32×24 细分网格逐帧绘制，周期约 3.8 秒。
-- **桅杆轴与布料一体旋转**：波形先在以杆轴挂点为原点的桅杆局部坐标中生成，再整体应用朝向、玩家旋转与缩放，所以绕竖杆（Y）转向后，固定边、风的行进方向和整张动画一起转向。柔波只是客户端视觉，不改变实体位置、碰撞或升降匀速运动。
-- **四档飘动滑块（r11）**：每面旗独立保存幅度，默认标准 `1×` 保持 r09 观感。GUI 左下用可拖动滑块选择四个固定档位：**静止 `0.0×`、微风 `0.5×`、标准 `1.0×`、强风 `2.0×`**；拖动会吸附到档位，不产生任意浮点数。旁边的“只应用飘扬幅度”保留服务端已保存的图片、偏移、旋转、镜像与升降状态；提交整体变换或应用图库时也携带当前草稿档位。OP 的 `/flag wave` 仍可按数值微调。
-- **独立创造物品栏**：创造模式物品栏新增独立的“雨桐的旗帜”页签（英文 `Yutong's Flag`），使用提供的红旗图标，陈列四段旗杆部件与远程控制盘；旗杆部件不再额外出现在原版建筑方块页签。
-- **PNG 旗面（r15 多选与独立本地图库，r16 修复 Windows 文件选择器）**：点击“添加本地 PNG…”打开系统的**多文件**选择框：Windows 使用标准 WinForms `OpenFileDialog`（资源管理器式文件选择，不是选择文件夹），首选 PNG 过滤并保留“所有文件”供手动选择；macOS 使用原生 AWT `FileDialog` 多选，其他桌面使用允许文件多选的 Swing 备用框。可一次选择多张图片并加入**本次客户端会话的本地图库**。本地图库只记文件路径并在本机预览，不复制文件、不上传、不写服务端目录；用独立的本地图库按钮轮换、移出条目。只有 OP 点击“上传并应用”才把选中的本地文件分块上传，服务端验证、保留 alpha、按比例缩放存储，全服看到同一张图。**服务端共享图库**有独立列表与按钮，只列已导入的规范哈希图，支持管理员从服务端本机目录导入。上传会把点击时捕获的完整草稿姿态随分块发送，服务端校验后与图片一起提交。
-- **自适应控制台（r16）**：界面仍按 600×384 的设计画布排布，但会按当前窗口的逻辑宽高整体等比缩小并在四周留边，不会超出屏幕；鼠标点击、拖动滑块、滚动/指针位置使用同一逆变换，仍能命中实际绘制的按钮。GUI Scale x3 的宽窗口保持原尺寸，x4 常见小逻辑窗口（如 480×270、640×360）才缩小，不改玩家的全局 GUI 设置。左右栏、四档滑条、图库四行、底部状态与远程盘名称绑定入口均保留。
-- **非透明裁切旗面与投影（r16）**：旗面由半透明混合改用 alpha 裁切的 `entityCutoutNoCull`，保留 PNG 的透明镂空但按非透明实体参与渲染；实体阴影半径由 `0` 恢复为 `0.6`，不再主动关闭原版实体投影。支持阴影贴图的光影包因而可以把旗面当作普通实体投影；实际光影效果取决于所用光影包。
-- **自由变换与对称（r09 扩展）**：世界轴的 X/Y/Z 偏移、等比缩放、绕竖杆 Y / 俯仰 X / 翻滚 Z 旋转，以及左右/上下镜像对称；保持原图比例，整图显示、不裁切、不拉伸。变换只影响旗面，不改变 `/flag move` 的世界方向。
-- **每核心独立存档（r12）**：旗帜的名称、UUID、图片、姿态、飘扬档位与红石规则写入**特殊杆核心自己的方块实体 NBT**。每个系统独立保存，不共用一面旗的记录；拆毁系统会释放名称、移除绑定旗面并重置该核心的数据，在原位置放新核心会得到新的 UUID，不会继承旧旗。名称/UUID 到位置的轻量目录只用于按名查找与远程盘寻址。
-- **红石控制（r12，r13 修正输入采样，r14 加入底座下方输入）**：在控制台内为每座核心分别设置上升沿、下降沿动作：无动作、向上、向下或停止；移动类动作各自保存距离与时长。底座、核心、全部加高杆和顶饰任一处相邻方块收到红石信号都算，按整个塔体的最高输入电平工作；r14 单独读取底座下方方块的向上输出，因此紧贴底座下方的红石线或电源也能驱动旗杆。只有 `0 → 正信号` 触发上升沿、`正信号 → 0` 触发下降沿；持续通电、中间电平变化或非零值之间升降不重复触发，加载/激活后先采样、不补触发。r13 修正了 r12 查询了塔体自身坐标而非相邻输入的问题。
-- **核心与控制盘双向对应（r14）**：同一旗杆系统只保留一份服务端权威数据。通过特殊杆核心或任意已绑定的控制盘成功提交移动参数、改名、图片/图库、姿态、镜像、飘扬档位、按钮重置或红石规则后，服务端把最新状态推送给该系统的其他在线查看者；打开的对应核心/控制盘界面会更新成最新提交的值，并在下一次打开、刷新或重新绑定时读取同一份核心数据。未提交的本地草稿和别的系统草稿不会被别的界面覆盖。
-- **远程控制盘（r12，r13 修正图标、绑定与远程操作，r14 实时对应）**：创造页签内的手持控制盘使用随附件提供并正确引用的原材质。一个盘绑定一个旗杆系统，可对已激活塔体的核心、底座、任意加高杆或顶饰 Shift+右键，或在控制盘界面填写名称绑定。普通右键打开完整控制界面，跨维度/超出核心交互距离也可控制，复用核心的移动、图库、姿态、飘扬滑块与红石规则页。控制盘界面与核心界面显示同一套已提交数据，任一边提交成功后另一边随之更新。
-- **服务端权威与权限（r12 调整）**：结构、目标区块、数值范围、绑定和目标身份始终由服务端校验。GUI 的普通移动、停止、重置、外观、红石规则与清除已有图片不再要求 OP；**仅向服务端上传新图片仍强制 OP**，`/flag` 指令与本机图库导入保留 OP。远程盘由持有且绑定该核心的玩家使用，本地核心仍检查交互距离。
-- **命名与失效可对账（r10，r12 延续，r13 增加 GUI 改名）**：名称不区分大小写且跨核心唯一，自动编号单调不复用。主界面系统名右侧有“改名”按钮，可原地改名而不改变 UUID、绑定、图片、姿态、运动或红石规则。拆塔、核心失效或红石触发时发现结构已坏，会释放名称并清理绑定实体；未加载区块不误删；`/kill` 只丢实体时保留名称与身份，标为实体缺失，不悄悄换名或重建。拆后再建的新系统不会冒用已释放名称对应的旧身份。
+## 主要功能
 
-## 安装与运行
+- **自由搭建**：底座、特殊杆、加高杆和顶饰组成一座旗杆塔，用下界之星激活核心并生成旗面。
+- **PNG 旗面**：支持透明背景，保留原图宽高比；可调整三轴偏移、缩放、绕杆旋转、左右/上下镜像和迎风飘扬幅度。
+- **两套控制入口**：核心控制台与可绑定的远程控制盘共享权威状态，已提交的更改实时同步；未提交的输入保留为各自草稿。
+- **平滑升降和红石自动化**：旗面按距离和时间匀速移动，可为上升沿、下降沿分别设定向上、向下或停止。
+- **本地选图更顺手**：在 Windows / macOS 通过原生文件对话框一次选择多张 PNG；本地会话图库与服务端图库分开。
 
-1. Minecraft **1.20.1**、Forge **47.4.0**（需求 `[47,)`）和 Java **17**。
-2. 把 [构建产物](build/libs/yutong-flag-0.1.0-r17.jar) 复制到**客户端**和**服务端**的 `mods/` 目录，移除该目录里的旧版 `yutong-flag` jar。只装服务端会缺少旗面渲染、控制盘与选图界面；r17 网络协议仍为 `9`，推荐两端同时换成 r17，不能与 r14 或更早版本混用。升级前建议备份世界与 `config/yutong_flag/`。
-3. 专用服务器需同意 Minecraft EULA。单人游戏内置服务端同样会生成配置与图库。
+## 版本要求
 
-> r17 仅将 19 项配置说明改为中文并更新版本号，已通过**完整构建与 75 项自动测试**；按约定，这类微小改动不运行服务端冒烟。r16 的 Windows 原生多选、x4 适配与光影投影已由用户实机确认可用，r17 没有运行逻辑变化，未重复实机验收。自动验证范围与未覆盖项详见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+| 项目 | 要求 |
+| --- | --- |
+| Minecraft | **1.20.1** |
+| Forge | **47.4.0**（模组声明支持 `[47,)`） |
+| Java | **17** |
+| 安装位置 | 客户端与服务端都要安装同一版本 |
 
-## 搭建与激活
+当前版本：`0.1.0-r17`，模组 ID `yutong_flag`。网络协议为 `9`，**客户端与服务端必须同时更新**，不要与旧协议版本混用。升级前请备份世界和 `config/yutong_flag/`。
 
-按竖直方向连续摆放：
+## 安装与构建
 
-```text
-顶饰            flag_top            可放置/显示最高段，不与下一段重叠
-加高杆 ≥1       flag_pole           可叠放多根，每根一格
-特殊杆          flag_pole_special   带绞盘与静态摇把
-底座            flag_base
+1. 把模组的 `yutong-flag-<版本>.jar` 放入客户端和服务端的 `mods/` 目录，并移除旧的 `yutong-flag` jar。
+2. 启动专用服务器需同意 Minecraft EULA。仓库不提交二进制成品，可在本地构建；成品输出到 `build/libs/`。
+
+```powershell
+# Windows，需要 JDK 17
+.\gradlew.bat build
 ```
 
-- 四段各占一个方块、各使用独立模型与物品；模型没有隐藏的整根旗杆。
-- **特殊杆有方向**：放置时的水平朝向决定模型方向（`north/east/south/west`）。玩家面向北、东、南、西放置时，摇把分别朝东、南、西、北，即始终在玩家右手侧。模型、轮廓/碰撞形状与绑定的旗面使用同一基本朝向；激活不改变外观。
-- 旗面的**原始 XY 平面**（图片宽、高方向）随上述朝向转动：局部 +X 是放置者右手方向（旗布展开方向），+Y 沿杆向上，+Z 是图片正面。基准画面从杆中心向右手展开、向下悬挂，正面朝向放置时面对核心的玩家。放置朝向保存在特殊杆的 `facing` 中；激活时写入绑定记录并同步给旗面，区块重载或服务器重启后恢复相同朝向。若换到核心另一面激活，朝向仍跟随**核心的放置方向**，不取激活者当时的位置。r06 及更早保存的空间旗杆没有朝向字段，按原固定朝北加载。
-- 手持下界之星右键**未激活且结构完整**的特殊杆：生存消耗 1 个下界之星、创造不消耗，自动绑定并生成默认宽 1 格、高 1.5 格的向下悬挂旗面。
-- 手持其它物品右键未激活特殊杆只读查看；已激活后不会再次消耗下界之星或重复生成。
-- 任意结构段被拆除都会解除绑定、释放名称、移除绑定实体并清空这座系统的旗面与红石规则；新核心从全新数据开始。用 `/kill` 移除实体则保留“已激活但实体缺失”状态，不自动复活。服务端在玩家操作、红石 tick 及启动对账时检查已加载的核心：特殊杆/塔体已失效则清理陈旧记录与名称；未加载区块只保留状态，不强制加载也不误释放。卸载区块不是拆毁，重载后仍读取核心自己的 NBT。
-- 旗面跟随底座上方的特殊杆；标准完整造型总高随加高杆数量变化。
+```bash
+# macOS / Linux，需要 JDK 17
+./gradlew build
+```
+
+开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `0.1.0-r17` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
+
+## 快速上手
+
+竖直摆放：**底座 `flag_base` → 特殊杆 `flag_pole_special` → 一根或多根加高杆 `flag_pole` → 顶饰 `flag_top`**。特殊杆必须紧贴底座上方，加高杆至少一根。
+
+手持下界之星右键结构完整的未激活特殊杆即可激活：生存模式消耗一个下界之星，创造模式不消耗。旗面默认宽 1 格、高 1.5 格，位于特殊杆上方两格处并向下悬挂；特殊杆的放置朝向决定旗面展开方向。拆除塔体任意一段会解除绑定并清理这座系统。方块和物品均可从“雨桐的旗帜”创造页签取得。
 
 ## 指令
 
-所有指令仅 OP（`requiredPermissionLevel`，默认 2）可执行；失败静默返回 0，不向聊天栏发送模组提示。带 `name` 的形式按名称远程控制，不要求同维度、附近或准星；目标区块未加载直接失败，不强制加载。名称不区分英文大小写，唯一，允许中文、英文、数字、`_`、`-`，最长 32 字符。
+所有 `/flag` 指令都需要 OP（默认权限等级 `2`，由 `requiredPermissionLevel` 配置）。目标可用准星指向对应旗杆，或用唯一的名称指定；名称不区分英文大小写，允许中文、英文、数字、`_`、`-`，最长 32 个字符。远程名称操作不要求同维度或附近，但目标区块必须已加载，不强制加载区块。移动和多数控制失败时静默返回，不向聊天栏发送模组提示。
 
-| 指令 | 作用 |
+| 指令 | 用途 |
 | --- | --- |
-| `/flag move up <距离> <时间>` | 准星指向的旗杆，从当前高度向上移动 |
-| `/flag move down <距离> <时间>` | 向下移动 |
-| `/flag move <name> up <距离> <时间>` | 按名称远程移动 |
-| `/flag move <name> down <距离> <时间>` | 按名称远程移动 |
-| `/flag stop [name]` | 停在当前位置，清速度和剩余 tick |
-| `/flag reset [name]` | 基准高度回到默认 `(特殊杆 y + 2)` 并停止；保留图片与变换 |
-| `/flag rename <newName>` | 重命名准星指向的旗杆 |
-| `/flag rename <oldName> <newName>` | 按名称重命名 |
-| `/flag style <name> <dx> <dy> <dz> <scale> <yaw> <pitch> <roll>` | 设置三轴偏移、等比缩放及旋转角度（度） |
-| `/flag wave <name> <amplitude>` | 只设置飘扬幅度，保留图片、姿态、镜像、升降及运动状态 |
-| `/flag symmetry <name> <none\|horizontal\|vertical\|both>` | 设置贴图镜像对称；`horizontal` 左右、`vertical` 上下、`both` 两者，`none` 取消 |
-| `/flag image <name> <imageId\|源名称\|clear>` | 应用图库中规范哈希图片、按本机源名称导入并应用，或清除图片 |
-| `/flag gallery <源名称> [name]` | 把图库目录中的本机 PNG 校验导入并尝试应用到指定旗杆/准星目标；源名称可省略 `.png` 后缀 |
+| `/flag move up <距离> <时间>` / `down` | 让准星指向的旗面向上 / 下匀速移动 |
+| `/flag move <名称> up <距离> <时间>` / `down` | 按名称远程移动 |
+| `/flag stop [名称]` | 停在当前位置 |
+| `/flag reset [名称]` | 回到默认高度并停止，保留图片和外观 |
+| `/flag rename <新名称>` | 重命名准星指向的系统 |
+| `/flag rename <旧名称> <新名称>` | 按名称重命名 |
+| `/flag style <名称> <dx> <dy> <dz> <scale> <yaw> <pitch> <roll>` | 设置世界轴偏移（格）、等比缩放和旋转（度） |
+| `/flag wave <名称> <0..2>` | 只调整迎风飘扬幅度，保留图片、姿态和运动状态 |
+| `/flag symmetry <名称> <none\|horizontal\|vertical\|both>` | 设置贴图左右 / 上下镜像 |
+| `/flag image <名称> <图片ID\|源名称\|clear>` | 应用图库图片、从本机源导入并应用，或清除图片 |
+| `/flag gallery <源名称> [名称]` | 将图库目录里的 PNG 导入并应用到指定旗帜或准星目标 |
 
-- 准星射线最长 20 格，且仍受 `maxInteractDistance` 与本地交互检查约束；按名控制不受交互距离限制。
-- 一次移动按服务端 tick 匀速直线推进，每 tick 的高度步长为总距离除以计划 tick 数 `max(1, round(秒 × 20))`，最后一 tick 精确到达目标、不越过。客户端按同一计划随渲染帧时间连续插值，不停留于每 0.05 秒一格的台阶；这是显示插值，权威位置仍只由服务端计算。新移动请求覆盖旧目标，`stop` 停在服务端当前高度，`reset` 瞬移回默认高度。范围为 `maxMoveDistance`、`minMoveTime`、`maxMoveTime`。
-- 默认 `defaultY` 为特殊杆位置 `y + 2.0`；上下可移动高度由移动距离与世界边界决定，没有硬编码的升降范围。
-- 旗面保持原图宽高比；偏移以方块为单位、沿世界 X/Y/Z 轴，不随旗面朝向旋转。**旋转、缩放与镜像的枢轴都是杆上的顶部挂点**：先应用特殊杆朝向，再叠加玩家的绕 Y（yaw）、X（pitch）、Z（roll）旋转与等比缩放。Y 旋转就是绕桅杆竖轴转向，波形作为同一局部空间的一部分随整面转向；世界偏移最后叠加，所以不会改变 `/flag move` 的竖直运动轴。超出角度范围时归一化，其它范围由配置限制。
-- **对称**：`horizontal` 在旗面自身的左右方向镜像图片，`vertical` 在上下方向镜像，`both` 同时启用；只重映射贴图 UV，不把布面翻到杆左手边，也不改变 AB→CD 的风向和布面绕序。`/flag symmetry` 按名称远程修改，保留现有偏移、缩放、旋转；`/flag style` 默认保留已存的对称和飘扬幅度。旧存档/旧命令未带镜像字段时取 `none`。
-- **飘扬幅度**：范围由 `minWaveAmplitude`～`maxWaveAmplitude`（默认 `0`～`2`）限定，超出或非有限数由服务端拒绝。幅度线性缩放前后摆动、左右轻摆与提落，不改变波浪周期、固定杆侧 AB、风向或图片纵横比。r11 的 GUI 滑块只提供四档固定值 `0.0`、`0.5`、`1.0`、`2.0`（与配置默认范围一致），按最近档位显示旧值或命令值；旧值仅在点击应用后才规范化写入。`/flag wave <name> <amplitude>` 仍可按服务端配置范围输入任意有限数，适合管理员细调；`/flag style` 保留已存幅度；r09 及更早存档默认 `1`。
+- **移动**按服务端 tick 匀速推进，默认单次上限 64 格、时间 0.1～600 秒；新移动覆盖旧目标。
+- **姿态**旋转、缩放和镜像都以杆上挂点为枢轴；偏移沿世界 X/Y/Z 轴。默认偏移上限 16 格、缩放 0.05～8 倍。
+- **飘扬幅度**默认范围 0～2：`0` 静止、`0.5` 微风、`1` 标准、`2` 强风；命令可填写范围内的任意数值。
 
-## 图形界面
+## 图形界面与控制盘
 
-启用控制 GUI（`enableControlGui`）后，右键特殊杆打开核心控制台；普通右键远程控制盘打开同一个控制界面。普通界面的控制不再要求 OP；对本地核心，未激活、结构或身份校验失败、距离过远时是只读，也不能通过伪造网络包绕过。远程盘只操作它当前绑定的系统；失效盘的界面只读，不会拆除恰好占用旧坐标的新系统。**上传并应用新图片到服务端仅 OP 可用**：非 OP 可以照常编辑草稿、添加本地 PNG 并在本机预览，但“上传并应用”按钮禁用，左下提示“上传新图片需要 OP 权限”，客户端也不会发送上传分块；服务端仍会独立拒绝非 OP 上传。应用服务端图库中已有的图、清除图片和其他控制不受此限制。
+右键已激活的特殊杆打开核心控制台；右键绑定后的远程控制盘打开同一套界面。GUI 中的普通控制不需要 OP，**只有上传新 PNG 到服务端和 `/flag` 指令需要 OP**。非 OP 可选择并预览本地图片，但上传按钮不可用；应用服务端已有图片、清图、姿态、运动和红石控制不受影响。
 
-- 左半部显示名称、激活/实体状态、当前/目标/默认 Y、距离/时间、上/下选择、移动、停止、重置与刷新；下方是**四档飘扬幅度滑块**、实时档位读数（如“标准 · 1.0×”）、档位名称和独立的“只应用飘扬幅度”按钮。拖动滑块只改客户端草稿：从静止到微风到标准到强风，每档等距，松手或拖动时自动吸附到最近档位。上传期间“刷新状态”及滑块禁用，只读状态下滑块也不可操作；刷新只读回服务端权威状态，不提交或重置正在编辑的草稿。
-- **系统名旁的“改名”按钮（r13）**：点击后在原位置编辑名称，初始值为当前名称；点“确定”或按 Enter 提交，“取消”或 Esc 退出编辑。新名称沿用 `/flag rename` 的规则：不区分大小写唯一、1–32 个字符，允许 Unicode 字母、数字、`_`、`-`，不可用 `up`/`down`。成功只改这一座系统的名称，保留 UUID、远程盘绑定、图片、姿态、运动与红石规则；占用其他系统的名称会被拒绝，输入保留供修改。只读或正在上传时不能提交改名。
-- **双界面与双入口一致（r14，r15 上传同样原子应用）**：特殊杆核心控制台和绑定该系统的控制盘仪表盘对应同一面旗。通过任一界面成功提交的修改（包括改名后的系统名）会同步到另一界面及其他正在查看该系统的玩家；未提交的输入仍是各界面自己的草稿，刷新、图库轮换、上传回执或切换页面不会用旧快照覆盖权威值或无关草稿。只有已提交且生效的字段会更新另一界面，例如“只应用飘扬幅度”不会把尚未提交的姿态数值带过去；失败请求不会污染权威状态。上传成功也会把点击上传时捕获并提交的图片与姿态同步到对应界面。
-- 右半部透明棋盘格预览，能看 PNG 的透明区域。预览按比例完整放进框内，不裁切不拉伸。
-- **添加本地 PNG → 上传并应用**（不是把文件拖进游戏窗口）：
-  1. 右键已激活的特殊杆打开这个界面，点击右侧第一行的 **添加本地 PNG…**。图片可以放在电脑上任意位置，不需要放进服务端图库。r16 在 Windows 上通过系统 WinForms `OpenFileDialog` 打开资源管理器式文件选择器，`Multiselect=true`、只选已存在的文件、默认 PNG 过滤并可选所有文件；macOS 用原生 AWT `FileDialog` 多选，无法使用 WinForms 的 Windows 安装或其他桌面回退到 Swing 的 `JFileChooser` 文件多选。一次可选择一张或多张照片，取消不改变原选择。
-  2. 游戏逐个读取所选文件并检查体积、PNG 魔数与可解码像素数。取消或没有有效文件时保留原有选择；有效 PNG 按对话框顺序加入本地图库，重复路径不重复添加。首批选中项的第一张新加入图片成为当前预览；若混有不合法文件，仍保留并使用有效的那些，同时显示第一条错误原因。被移走、删除或之后无法解码的本地文件不会再偷偷显示旧预览图。
-  3. 右侧第二行是 **本地图库** 按钮，只在本地图库内轮换，按钮显示当前选中项在本地列表中的位置；**移出本地图库**只从本次会话列表去掉当前高亮路径，不删除磁盘文件，也不触碰服务端图库。第三行才是 **服务端图库**。两套列表、选择和预览切换分开，本地轮换不会改动服务器的规范 ID 选择。
-  4. 本地选中后右侧显示图片本身的透明背景预览，左下提示“已选择本地图片，点击‘上传并应用’后才会生效”，**上传并应用**按钮变为可点击（还需要该玩家的上传权限）。只选文件不点上传不会发送给服务端；非 OP 仍能预览候选图，但按钮保持禁用并显示上传权限提示。
-  5. 点击 **上传并应用**（服务端上传操作需要 OP）。按钮显示上传百分比；r15 在点击时捕获当时的 PNG 字节、七项姿态/幅度数值与镜像设置，每块上传都携带同一份请求快照，之后即使其他界面又提交了别的修改，也不会悄悄混用新姿态。服务端完整接收后再次校验权限、目标、缩放、完整姿态范围及图片存在性，再一次性写入该核心的新图片和整套外观，随后同步对应的核心/控制盘及其他查看者。成功后左下显示“操作成功”，原图按比例显示在预览和所有玩家的旗面上；失败时保留本地候选供重试，不替换当前已生效图片或外观。
-  - 无可显示图片时，预览区显示“暂未应用图片”文字，不再用旧版红色占位图冒充已选图片。
-  - 上传按 16 KiB 分块，显示进度。服务端先完整校验再原子入库，成功同步后才算应用；非法/超限/中断不会替换当前已生效图片。
-- **服务端图库**：第三行按钮轮换服务端已导入的规范图片并在预览区显示；**应用图库图片**提交所选 ID 和当前草稿变换。它只列出服务端哈希规范图，不显示本机候选，也不因本地列表轮换或移出而改变。客户端本地图库的上传/轮换本身不写入管理员导入源目录；只有真正上传或管理命令才由服务端写入规范哈希缓存。
-- **清除图片**：丢弃当前未上传的本地预览/暂存候选并退出本地预览，但不会删除本地图库列表中的路径，也不会删除本机文件；若服务器已存图，则发送清空图片，保留当前偏移/缩放/旋转。
-- 三轴偏移、缩放、绕 Y/X/Z 旋转输入框可编辑，预览右侧有 **左右镜像 / 上下镜像** 两个开关（勾选表示启用）。数值、镜像、上调/下调方向、距离/时间与飘扬档位都暂存在客户端草稿：重新打开同一旗杆的 GUI、收到刷新结果、上传完成或图库列表更新都不会重置它们；离开服务器会话才清空草稿，服务端存档不会保存未提交的编辑。点击“应用变换”提交整体变换（含图片、镜像与幅度档位）；点击图库应用时携带当前暂存变换；“只应用飘扬幅度”仅用滑块档位和服务端已保存的图、姿态与镜像提交，不提交其它未保存的数值。只读或上传中禁用提交；预览只展示所选源图，不预览变换或动画。
-- **两套选择各自保持**：服务端图库按规范图片 ID 选择，按钮显示它在当前服务器排序列表中的位置，轮换按该列表顺序循环；新图入库或列表排序变化时不按旧下标错配到另一张图，若选中的图片已不在列表才回落到首张并取消未应用的预览。本地图库按规范化绝对路径去重并保持加入顺序，只存在当前客户端会话内存中；关掉界面再打开可继续使用，彻底重启客户端、退出服务器会话或清理会话时清空，不会上传、复制或作为服务端资源发布。上传进度只由同一传输 ID 的同步结束，其他旗杆或无关心跳同步不会误清；上传进行中本地/服务端图库轮换和颜色/数值修改被禁用。
+- **移动与姿态**：填写距离、时间与方向后提交；姿态、镜像和滑块值先保存在当前客户端草稿里，点相应应用按钮才提交，成功后同步到核心、控制盘和其他查看者。关闭再打开或刷新只读状态不会用服务端旧值覆盖未提交的草稿。
+- **添加本地 PNG**：点击右侧“添加本地 PNG…”，在系统文件对话框多选图片。只选择不会上传；点“上传并应用”才以 16 KiB 分块上传并显示进度。服务端校验权限、图片、姿态范围等全部通过后，才一次性应用图片与点击上传时捕获的姿态。失败保留候选供重试，不替换当前生效的旗面。PNG 要求真实有效、源文件默认不超过 8 MiB、宽高及总像素符合配置限制。
+- **两个图库不要混淆**：本地图库只在当前客户端会话保存所选文件的路径与内存预览，按所选顺序轮换，不复制文件、不上传，也不写入服务端目录；重启客户端或下线后清空。“服务端图库”只列出经校验、规范化后按内容 SHA-256 命名的图片，应用时连同当前草稿姿态一起提交。
+- **清除图片**：丢弃本地暂存预览并退出本地预览，但保留本地图库中的路径，不删除电脑上的文件；如果当前旗面已有服务端图片，会同时清除服务端图片并保留外观变换。
+- **远程控制盘**：在创造页签取得，每件可独立绑定一座系统。手持控制盘 Shift＋右键已激活塔体的任意一段即可绑定，或在界面底部填写已有系统名称。控制盘绑定的是系统 UUID，改名后仍然跟随；目标被拆毁后不会转而控制同坐标的新系统。
+- **红石规则页**：每座核心的上升沿、下降沿可独立设为无动作、向上、向下或停止，移动动作可设置距离和时间。从底座到顶饰整座塔相邻六面的普通/直接信号取最大值，并读取底座正下方方块的输出。只有在零与非零之间切换才触发边沿；持续供电不会重复触发，读档或区块重载只记录基线。规则保存到核心 NBT，不依赖主界面的“应用”按钮。
 
-### 远程控制盘（r12，r13 修正，r14 同步）
+## 配置与图库位置
 
-- 在“雨桐的旗帜”创造页签取得；每格控制盘最多堆叠 1，每件物品独立绑定一个旗杆系统。图标使用提供的无线遥控器贴图。
-- **绑定**：手持控制盘对已激活塔体的任意部分（核心、底座、任意加高杆或顶饰）Shift+右键；或普通右键打开控制盘，在底部“旗杆名称”填写已有系统的名称并点击绑定。名称框可直接点击输入，打开期间一直保留，重开界面会恢复尚未提交的名称。名称为空提交可解除绑定；名称不存在则失败且不改变已有绑定。绑定保存的是系统的 UUID 与显示名称，改名后盘仍跟随同一系统，物品提示同步更新。
-- **使用**：普通右键打开完整控制界面，可执行与核心控制台相同的操作：移动/停止/重置、图片与图库、姿态镜像、四档飘扬幅度、红石规则。远程模式不受核心 `maxInteractDistance` 限制，也不要求与核心同维度，但目标区块仍需已加载；目标结构损坏或系统已毁时拒绝修改。旧盘不能凭旧坐标或名字控制后来放在同一位置的新核心，需要 Shift+右键或重新填正确名称绑定。绑定后的控制盘仪表盘和核心控制台显示、修改同一份权威状态，提交成功会互相同步；目标失效时已打开的界面更新为只读。
-- 只有向服务端上传新 PNG 仍检查 OP。持有控制盘的非 OP 仍能预览本地 PNG，但上传按钮禁用并显示权限提示；应用图库已有图、清图、调姿态、运动与规则仍可用。服务端不会因为请求来自远程盘就放宽图片上传权限。
-- 草稿按核心/控制盘与目标区分，同一目标的多次打开、同步与图库刷新仍保留正在编辑的数值和红石输入。
-
-### 红石规则页（r12，r13 修正输入采样，r14 底座下方输入）
-
-- 在主控制界面点击“红石规则”进入；每座核心独立保存“上升沿”和“下降沿”两组配置。每组包含动作与（仅移动时使用的）距离、时长。
-- 上升沿动作与下降沿动作可独立选择：无动作、向上、向下、停止。向上/向下按正常运动计划推进，执行时以旗面当前权威高度为起点；停止清除正在执行的运动与速度。无动作和停止忽略不用的距离/时长，不提交隐藏的旧数值。
-- 信号输入按塔体整体聚合：从底座到顶饰，包括特殊杆核心、所有加高杆和底座，逐格读取该格周围六面的相邻普通红石信号与直接信号并取最大值。任何一个塔体部件被红石电源/相邻充能方块驱动都算，不要求只给特殊杆供电。r13 修正了 r12 在检查时误读塔体自身位置的缺陷。**r14 另外明确读取底座下方方块的向上输出（普通/直接信号）**，所以把红石线或红石电源直接放在底座正下方也能驱动，不需要先绕到侧面。下方输入仍与塔体其余输入一起取最大值并经过同一套零交叉边沿判定。
-- 采用**边沿触发**计数：前次电平和本次电平从 0 变成正数触发上升沿；正数变回 0 触发下降沿。持续供电、15→7 等非零变化、7→13 等中间电平升降不重触发。首次激活、读档或重新加载后只记录当前输入基线，不把已经存在的信号补当成边沿执行。
-- 规则立即持久化到该核心 NBT，不必点击主界面的“应用变换”。塔体被拆除或核心失效后规则随该核心清空，不再响应；换新核心从无动作开始。页面顶部显示当前保存的规则，底部仍沿用结果提示；无权限/只读时控件禁用。
-- r14 中在核心或控制盘界面保存成功的规则也会更新另一界面和正在查看该系统的其他界面；各界面尚未保存的草稿不被覆盖。红石实际触发后，已打开的目标界面接收最新运动/状态快照。
-
-## 配置与图库
-
-启动后配置集中在 `config/yutong_flag/`，与旧版根目录下的 `yutong_flag-common.toml` 分开。**r17 起，Forge 生成的 19 项配置说明均为中文**；键名、默认值、数值范围和校验规则不变，网络协议仍为 `9`。已有 `config.toml` 可能继续保留旧英文注释：先备份并记录自定义值，再移除旧文件让 Forge 下次启动重新生成中文说明，最后按备份恢复自定义值。`#Range: ...` 等数值范围行由 Forge 自动生成，仍保留英文标签。
+配置与图片目录位于 `config/yutong_flag/`；服务端配置为准。从 r17 起，Forge 生成的 19 项配置说明为中文（自动生成的 `#Range` 范围标签仍为英文）。已有 `config.toml` 可保留旧英文注释；如需中文，先备份自定义值、删除旧文件重新生成，再恢复自定义值。完整配置表见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ```text
 config/yutong_flag/
-  config.toml            主配置（Forge COMMON，服务端为准）
-  gallery/               旗帜 PNG 本地库
-    <sha256>.png         服务端规范化后存储的规范图片（上传或本机导入）
-    <源名称>.png         管理员可选的原始导入源；保留，不是客户端图库条目
+  config.toml            主配置；常用项包括 OP 等级、交互距离、移动限制、PNG 限制、图库容量
+  gallery/
+    <源名称>.png         管理员放入的本机导入源，导入后保留
+    <sha256>.png         校验并规范化后的服务端图库缓存，供客户端选择和上传使用
 ```
 
-**客户端上传**走游戏内界面，不需要也不允许访问服务器磁盘路径。
+- **管理员本机导入**：将合法命名的 PNG 放进 `gallery/`，由 OP 玩家在游戏内执行 `/flag gallery <源名称> [名称]`，专用服务器控制台不能直接执行这个本机导入。导入时保留原文件，另存最长边不超过 1024 像素的规范化哈希副本；两者字节可能不同，所以目录里出现两个文件是正常现象。服务端图库只显示规范哈希图片，客户端本地选图不会向这个目录复制文件。
+- 服务端最多保留 256 张规范图片；清除旗面或移出本地图库不会删除服务端缓存或管理员源文件。可随时删除自己确认不再需要的源文件，但建议先备份整个目录。
+- 客户端本地选图不会把任意本机路径、URL 或非 PNG 文件交给服务器应用；在单人或局域网中，各玩家仍以自己的客户端图库选择为准。
 
-**管理员本机导入**：把 PNG 放进 `config/yutong_flag/gallery/`（可以直接放在该目录，文件名仅限字母/数字/下划线/短横线加 `.png`，最长 64 个字符的主名）。由 OP 玩家在游戏内执行 `/flag gallery <源名称> [name]`；该指令需要玩家上下文执行，专用服务器控制台不能直接导入。源名称可带或不带 `.png` 后缀，例如放入 `kaz_01.png` 后以下两种写法均可：
+## 兼容性与注意事项
 
-```mcfunction
-/flag gallery kaz_01 flag_1
-/flag gallery kaz_01.png flag_1
-```
+- 仅面向 **Forge 1.20.1**；不要安装到 Fabric、NeoForge 或其他 Minecraft 版本。光影是否正确处理镂空旗面的阴影取决于光影包；本模组使用非透明的 alpha 裁切材质并保留实体阴影。
+- 每面旗的持久化状态属于核心方块实体；绑定的控制盘、图片、姿态、运动状态与红石规则都会随存档保存。区块未加载时不会强制加载或误删系统的持久化记录。
+- 当前构建与自动测试结果、各版本功能与实机验证边界以 [DEVELOPMENT.md](DEVELOPMENT.md) 为准。遇到问题前先备份世界与配置；模组按“现状”提供，不对数据丢失或与其他模组/光影的兼容性作保证。
 
-导入校验 PNG、按比例规范化、以内容哈希另存；原始源文件保留。只有 64 位小写十六进制的规范 `<sha256>.png` 会出现在客户端“服务端图库”，`.tmp`、随意命名 PNG 与源文件不会。命令没有任何聊天成功提示是原需求；若参数名写错、文件不存在或校验失败会静默返回 0。导入成功后该旗杆立即应用；其他旗杆可打开 GUI 轮换图库并应用，或用 `/flag image flag_1 kaz_01` 按源名称导入并应用（也可直接填图库目录里规范 `<sha256>.png` 的 64 位哈希文件名，不带 `.png`）。`/flag image flag_1 kaz_01` 中的 `kaz_01` 不是规范 ID，r06 起会自动将它解析为图库内的 `kaz_01.png`；`clear` 清除图片。远程玩家和 OP 均不能指定任意绝对路径或 URL；`.jpg` 等非 PNG 源文件不被接受。
+## 反馈渠道
 
-**为什么服务端目录会同时看到原名 PNG 和 64 位哈希 PNG？** 这是 r06 起的本机导入存储方式，不是 r15 本地多选图库复制出来的。`kaz_01.png` 是管理员放进去的导入源，导入后有意保留；`<sha256>.png` 是按透明 RGBA 规范化、必要时等比缩小和重新编码后的服务端缓存，两者字节通常不同。游戏里的“服务端图库”只显示后者；`/flag gallery` 或 `/flag image ... 源名称` 才会把前者导入，普通 GUI 上传只产生服务端规范哈希文件。客户端本地图库则是另一层：仅当前游戏会话的路径列表，不向服务器 gallery 写源文件，也不在本地另存副本。r15 不自动删除或搬移已有服务端文件；升级前仍可备份该目录。
+请通过 **GitHub Issues** 反馈：[YutongWind/yutong-flag Issues](https://github.com/YutongWind/yutong-flag/issues)。
 
-| 配置键 | 默认 | 范围 | 说明 |
-| --- | --- | --- | --- |
-| `enableControlGui` | `true` | 布尔 | 是否允许右键打开 GUI |
-| `requiredPermissionLevel` | `2` | 0–4 | 上传新图片到服务端、`/flag` 指令与本机图库导入所需 OP 等级；r12 普通 GUI 控制不再要求 |
-| `maxInteractDistance` | `8.0` | 0.5–128.0 | 本地核心 GUI 与准星指令交互距离（格）；已绑定的远程控制盘不受此距离限制 |
-| `maxMoveDistance` | `64.0` | 0–1024 | 单次移动最大距离（格） |
-| `maxMoveTime` | `600.0` | 0.05–3600 | 单次移动最大时间（秒） |
-| `minMoveTime` | `0.1` | 0.01–600 | 单次移动最小时间（秒） |
-| `maxRequestsPerSecond` | `5` | 1–100 | 每玩家每秒滑动窗口请求上限 |
-| `debugLogging` | `false` | 布尔 | 诊断日志；不输出玩家名或 UUID |
-| `maxOffset` | `16.0` | 0–4096 | 每个世界轴绝对偏移上限（格） |
-| `minScale` | `0.05` | 0.001–1.0 | 最小等比缩放 |
-| `maxScale` | `8.0` | 1.0–1024 | 最大等比缩放 |
-| `maxRotationDegrees` | `360.0` | 1–360 | 绝对角度上限；更大的输入归一化到范围内 |
-| `maxImageUploadBytes` | `8388608` | 1024–67108864 | 上传或本机源 PNG 最大字节数（默认 8 MiB） |
-| `maxImageDimension` | `4096` | 16–8192 | 客户端原 PNG 解码后最大宽或高（像素） |
-| `maxImagePixels` | `16777216` | 256–67108864 | 客户端原 PNG 最大总像素数（默认 16M） |
-| `storedImageMaxDimension` | `1024` | 16–2048 | 规范图最长边；保持比例缩小，不放大 |
-| `maxGalleryImages` | `256` | 1–4096 | 图库规范图片数上限 |
-| `minWaveAmplitude` | `0.0` | 0–4 | 允许提交的最小飘扬幅度；与 `maxWaveAmplitude` 共同校验，`0` 为静止平布 |
-| `maxWaveAmplitude` | `2.0` | 0–4 | 允许提交的最大飘扬幅度；`1` 为 r09 原始幅度，`2` 为两倍位移 |
+提交问题时请尽量附上：模组版本与文件名、Minecraft／Forge／Java 版本、是否单人还是专用服务器、复现步骤和预期结果、相关截图，以及客户端与服务端的 `latest.log` 或崩溃报告。请勿公开访问令牌、隐私信息或未经处理的大型存档。
 
-- 仅接受真实 PNG，拒绝伪装后缀、错误魔数、截断/损坏数据、超字节/尺寸/像素限制。
-- 服务端在 `TYPE_INT_ARGB` 上解码，保留 0–255 的完整 alpha，重编码为规范 PNG；透明留边保留，不裁剪、不拉伸、不铺满裁剪。
-- 规范化最长边 1024 只是存储与传输分辨率上限，旗面仍按原图宽高比显示；通过缩放配置改变世界中的大小。
-- 读取接口会限制每玩家读取频率；上传分块在内存中设有期限、数量与字节预算，超时或登出清理，不留下半张图。
-- `debugLogging` 只输出动作/坐标/数量/原因，不含玩家名或 UUID。配置由 Forge 管理，服务端修改后按 Forge 规则重载；客户端上限以服务端同步和校验结果为准。
+## 许可
 
-## 升级与兼容
+本项目采用[《雨桐的旗帜个人使用许可 1.0》](LICENSE)。这是**有限、可撤销的专有许可，不是开源许可证**：仅允许在个人单人环境中使用作者正式发布的未修改版本。商业使用、修改或制作衍生作品、多人／租用／托管服务器部署及其他超出许可的用途，均须事先取得作者明确授权。软件按“现状”提供；请在使用或分发前阅读完整的中英文许可文本。
 
-- 四个方块的注册名与塔形规则保持；r04 把占位模型替换成拆分后的正式四段模型与原贴图，并新增旗面图片、自由变换、按名称远程控制和图库。
-- 配置迁到 `config/yutong_flag/config.toml`；请把旧 `config/yutong_flag-common.toml` 中自定义过的值手工迁入新文件，旧文件不再生效。
-- 管理员把 PNG 放进图库目录后，由 OP 玩家在游戏内用 `/flag gallery <源名称> [name]`（可省略 `.png`）导入并应用。
-- 从 r08 升级到 r09：两端同时换用 r09（网络协议升至 `4`）。旧旗杆的放置朝向、图片、名称、高度、运动状态和已有变换保留；新增的对称默认为 `none`。r08 的旧柔波不是新波形。历史 jar 留在 `build/libs` 仅供参考。
-- 从 r09 升级到 r10：两端同时换用 r10（网络协议升至 `5`，同步与样式包加入飘扬幅度，上传回执带传输 ID）。现有图片、命名、朝向、姿态、镜像、高度和运动状态保留；旧存档及新生成配置的幅度默认均为 `1`，不改变旧旗外观。新增的两个幅度配置键位于 `config/yutong_flag/config.toml`（旧文件会自动补入默认值）；两端必须同时换，不能混用 r09/r10。历史 r01～r09 jar 留在 `build/libs` 仅供追溯。
-- 从 r10 升级到 r11：网络协议仍为 `5`，存档格式、配置键、方块/物品注册名、命名空间 `yutong_flag` 与资源路径均未改变；两端换用 r11 即可，客户端需更新才能看到滑块、更新后的名称与徽标。已保存的 `0.5 / 1 / 2` 正好是滑块档位；旧版 GUI 或 `/flag wave` 写入的非档位数值不会在打开界面时被悄悄改写，滑块显示最近档位（等距取较强档、非有限回标准），只有点击应用后才写入该档位值。LICENSE 与 DISTRIBUTION.md 是新增发布材料，完整许可也嵌入成品 jar 的 `META-INF/LICENSE`。r11 不写回、不改动世界存档。历史 r01～r10 jar 留在 `build/libs` 仅供追溯。
-- 从 r11 升级到 r12：两端必须同时替换（网络协议 `5 → 6`；操作包改为核心/远程目标并新增红石规则与控制盘绑定消息）。配置仍为 19 项，未改 PNG 规范或命令语法。r12 不再把权威旗帜数据写在共享的 `yutong_flag_systems` 记录里：首次启动会尝试把旧有效旗杆迁移到已激活核心的 `FlagSystem` NBT，并为每座核心初始化无动作的红石规则；旧名称与自动编号种子保留，旧旗面和绑定实体继续沿用。无对应有效核心/结构的陈旧旧记录不会被强行迁移；`/kill` 后实体缺失但系统有效的旗仍保留身份，等待实体恢复或系统被拆毁时清理。完成迁移后旧数据文件只留迁移标记，不再充当运行时权威。新放置/重建的核心不会读取旧系统身份。升级旧世界请先备份；历史 r01～r11 jar 留在 `build/libs` 仅供追溯。
-- 从 r12 升级到 r13：**两端必须同时换用 r13**（网络协议 `6 → 7`，修正控制盘手部字段的有符号编码并新增核心改名请求、回执；旧控制盘包会解码错位，不能混用）。配置仍为 19 项，存档格式、NBT 键、PNG 规范、命令和物品注册名不变；已有图片、姿态、运动、红石规则与盘绑定沿用，无需重新搭建。r13 修正控制盘物品模型贴图引用、普通右键打开与 Shift+右键绑定路径、手部编码及红石外部邻居输入采样，并在主界面名称旁增加改名按钮。历史 r01～r12 jar 留在 `build/libs` 仅供追溯。
-- 从 r13 升级到 r14：**两端必须同时换用 r14**（网络协议 `7 → 8`；状态同步带上次成功提交的移动距离/时长/方向及核心 UUID，并加入底座下方输入修复）。配置仍为 19 项，命令、PNG 规范、方块/物品注册名及 r12 起的每核心 NBT 归属都不变。核心新增保存 `MotionInputs`（距离、时长、方向）；旧 r13 核心没有该标签时按界面默认 `5` 格、`10` 秒、向上兼容，其余名称、UUID、图片、姿态、运动、绑定和红石规则保留。升级前备份世界；历史 r01～r13 jar 留在 `build/libs` 仅供追溯。
-- 从 r14 升级到 r15：**两端必须同时换用 r15**（网络协议 `8 → 9`；每个图片上传分块携带点击上传时捕获的完整姿态、镜像和幅度，服务端在应用时原子校验并提交）。配置仍为 19 项，命令、PNG 上传与规范化、物品/方块注册名、每核心 NBT 和核心/控制盘同步语义均沿用。旧图片、姿态、运动、规则和绑定无需迁移；r15 不搬移/删除 gallery 已有文件。本地图库是新客户端会话状态，首次使用时重新选择照片即可；历史 r01～r14 jar 留在 `build/libs` 仅供追溯。
+<a id="english"></a>
 
-- 从 r15 升级到 r16：**推荐客户端和服务端同时换用 r16**。网络协议仍为 `9`，配置 19 项、命令、每核心 NBT、上传事务与图库存储均未改，无存档迁移；但旧 r15 客户端仍使用不合适的选图窗口、无自适应缩放与透明混合，不包含本次修复。r16 未做 r15 服务端与旧版客户端的混合版本验收，发布与冒烟均以同一 r16 jar 为准。历史 r01～r15 jar 留在 `build/libs` 仅供追溯。
+## English
 
-## 构建与目录
+[中文](#top-zh) · **English**
 
-需要 JDK 17、Gradle Wrapper 8.8、ForgeGradle 6.0.54、Mojmap 1.20.1。工程固定 `org.gradle.java.home=C:/Program Files/Java/jdk-17`；换机器请改成本机 JDK 17 路径。
+Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating flags with PNG artwork, synchronized control consoles, and redstone rules.
 
-```powershell
-.\gradlew.bat logicTest --no-daemon --console=plain
-.\gradlew.bat build --no-daemon --console=plain
-.\gradlew.bat runServer --no-daemon --console=plain -PsmokeTicks=100
-```
+### Features
 
-- `logicTest`：纯 JVM JUnit 5（不启动 Minecraft），r16 共 **75 项**：r15 的运动、图库、结构、变换、重命名、GUI 草稿/权威采纳、红石边沿、上传姿态隔离等回归继续保留；r16 新增 GUI 适配数学（x3 原尺寸、x4 等比缩小与留边、鼠标命中/滑条逆坐标、极小或极大窗口稳定）和原生选择器回传解码（含空格/Unicode 路径、取消、重复与非法条目）的 7 项纯逻辑。实际 WinForms/macOS/Swing 窗口、OpenGL 绘制及鼠标拖动、光影包投影、网络上传/双客户端同步不由这些测试覆盖；只做编译、成品与字节码核对、Windows 脚本语法检查和专用服务端冒烟，不虚构为真实客户端验收。
-- `build`：编译、测试、资源处理、打包与重混淆。日常构建不要用 `clean`，避免删除旧交付 jar。
-- `runServer -PsmokeTicks=N`：开发冒烟运行，N 个服务端 tick 后自动停服；`0` 为常驻。
-- `runClient`：开发客户端，仍需手工验收四段模型实际光影/遮挡、真实鼠标键盘交互及两个真实玩家间的上传/同步体验。
+- **Build a flag tower** from a base, special pole, one or more pole extensions, and a top ornament. Activate the core to create the flag.
+- **Custom PNG artwork** with transparency preserved and aspect ratio maintained. Adjust offsets, scale, rotation around the pole, horizontal/vertical UV mirroring, and wind-blown wave strength.
+- **Two synchronized consoles**: the core console and a bindable remote control panel edit the same committed state. Unsubmitted edits remain local to each open console.
+- **Smooth movement and redstone automation**: move uniformly by distance and time; configure separate rising-edge and falling-edge actions.
+- **Safer image picking**: select multiple PNG files with native file dialogs on Windows and macOS. The local session gallery and the server gallery are separate.
 
-```text
-src/main/java/com/yutong/flag/
-  registry/    四段方块、旗杆部件与远程控制盘物品、方块实体、实体类型、独立创造物品栏与其图标
-  block/       金属外观旗杆方块、特殊杆方块实体（核心独立 NBT、信号采样与边沿 tick）
-  entity/      绑定旗帜实体、工厂
-  logic/       运动/结构/变换/柔波/限流/服务端图库/客户端会话本地图库 LocalImageGallery/命名表/名称目录/旧档迁移/红石规则与输入采样/已提交控制输入/控制目标/GUI 草稿及其权威采纳/FlagService
-  item/        远程控制盘物品、UUID 绑定与打开统一界面
-  command/     Brigadier /flag
-  network/     核心/远程目标、动作与风格、红石与面板绑定、携姿态的图片分块上传读取、同步与客户端缓存
-  config/      COMMON 配置与 config/yutong_flag 路径
-  client/      Screen、会话草稿清理与退出事件、本地文件选择与预览、带可调柔波网格的实体渲染器（波形数学独立在 logic/FlagSoftWave）
-  event/       生命周期、开发冒烟
-src/main/resources/assets/yutong_flag/
-  models/block/  四份独立 16px 方块模型（底座15、特殊杆8、加高杆1、顶饰10个元素）
-  textures/      原始64×64美术贴图拆出的对应部件图集、页签图标、控制盘贴图
-  lang/          中文、英文
-src/main/resources/data/yutong_flag/loot_tables/   四段掉落表
-src/main/resources/data/minecraft/tags/blocks/mineable/pickaxe.json
-src/test/java/      JUnit 5 测试
-tools/              从原始模型/图集生成资产的脚本（产物已随工程保存）
-```
+### Requirements and installation
 
-版本遵循 `a.b.c-rNN`。发布记录见 [DEVELOPMENT.md](DEVELOPMENT.md)；旧发行版留在构建目录仅作历史，不用于安装。**r07** 为特殊杆增加随放置方向的朝向、让旗面原始 XY 平面跟随该朝向，并将上下移动改为逐 tick 等距、客户端连续线性插值的平滑匀速运动。**r08** 加入客户端程序化柔波原型。**r09** 按实机反馈把固定边改为整条杆侧 AB、风向改为 AB→CD，旋转缩放以杆轴挂点为枢轴并随朝向/绕杆旋转整体运动，新增左右/上下镜像与 `/flag symmetry`，明确初始图片正面朝向放置时面对核心的玩家。**r10** 加入使用所提供图标的独立创造页签、每旗可持久化的可调飘扬幅度与 `/flag wave`，让反复打开/同步不再覆盖 GUI 草稿，图库按 ID 保持选择顺序，并把命名、自动编号、拆塔释放、缺失实体保留与已加载失效结构对账集中到可测试的生命周期规则。**r11** 把 GUI 幅度输入改成四档吸附滑块，统一“雨桐的旗帜 / Yutong's Flag / yutong_flag”的中英文显示与作者元数据，并从 r11 起以自拟个人使用许可取代早先的许可文本。**r12** 把每面旗的完整数据与红石规则归各核心 NBT，新增塔体聚合输入的边沿红石控制、带所供材质的远程控制盘与统一 GUI，并放开除上传新图外的普通 GUI 权限。**r13** 修复控制盘紫黑材质引用、右键打开/点击绑定与远程授权、红石外部输入采样，并在主界面系统名旁加入原地改名按钮。**r14** 让绑定的控制盘与核心 GUI 共享并同步上次成功提交的旗帜数据、持久化移动输入并修复底座正下方红石输入。**r15** 改用原生文件选择窗口一次添加多张本地 PNG，本地会话图库与服务端规范图库拥有独立列表和控件；上传并应用改为携带点击时捕获的姿态并原子提交，服务端保留原始导入源及哈希规范缓存的原因在文档中明确说明。**r16** 将 Windows 选图改为标准 WinForms 多文件对话框，其他桌面保留原生/备用多选；整个控制台按当前逻辑视口等比适配并同步换算鼠标命中，解决 x4 下过大；旗面改用 alpha 裁切非透明渲染并恢复实体投影半径，以支持光影投影。**r17** 将 19 项配置说明改为中文并修正权限说明，仅改注释文字与版本号，键名、默认值、范围、校验和协议 `9` 均不变；当前应使用 **r17**。
+| Component | Requirement |
+| --- | --- |
+| Minecraft | **1.20.1** |
+| Forge | **47.4.0** (mod declares `[47,)`) |
+| Java | **17** |
+| Installation | Install the **same version on both client and server** |
+
+Current version: `0.1.0-r17`, mod ID `yutong_flag`, network protocol `9`. Update client and server together; do not mix incompatible protocol versions. Back up your world and `config/yutong_flag/` before upgrading.
+
+Place the mod JAR in the `mods/` directory on both sides and remove older `yutong-flag` JARs. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `0.1.0-r17` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
+
+### Quick start
+
+Stack vertically: **base (`flag_base`) → special pole (`flag_pole_special`) → one or more pole extensions (`flag_pole`) → top ornament (`flag_top`)**. The special pole must sit directly above the base. Right-click the complete, inactive special pole with a Nether Star: survival consumes one star, creative does not. The default flag is 1 block wide and 1.5 blocks tall, hanging downward from two blocks above the special pole. The special pole's placement direction determines which way the flag unfolds. Breaking any tower segment unbinds the system and clears it. Parts are available in the “Yutong's Flag” creative tab.
+
+### Commands
+
+All `/flag` commands require OP (default permission level `2`, configurable via `requiredPermissionLevel`). Targets are selected by crosshair or by a unique name. Names are case-insensitive for English letters, allow Unicode letters, digits, `_` and `-`, and are at most 32 characters long. Named controls work remotely across dimensions without proximity checks, but the target chunk must be loaded; chunks are never force-loaded. Most failures return silently without a chat message.
+
+| Command | Purpose |
+| --- | --- |
+| `/flag move up <distance> <time>` / `down` | Move the viewed flag up/down uniformly |
+| `/flag move <name> up <distance> <time>` / `down` | Move a remotely named flag |
+| `/flag stop [name]` | Stop at the current position |
+| `/flag reset [name]` | Return to default height and stop, preserving artwork and appearance |
+| `/flag rename <newName>` | Rename the viewed system |
+| `/flag rename <oldName> <newName>` | Rename by name |
+| `/flag style <name> <dx> <dy> <dz> <scale> <yaw> <pitch> <roll>` | Set world-axis offsets (blocks), uniform scale, and rotation (degrees) |
+| `/flag wave <name> <0..2>` | Change only wind-blown wave strength, preserving artwork, pose, and motion |
+| `/flag symmetry <name> <none\|horizontal\|vertical\|both>` | Set horizontal/vertical UV mirroring |
+| `/flag image <name> <imageId\|sourceName\|clear>` | Apply a gallery image, import and apply a local source, or clear artwork |
+| `/flag gallery <sourceName> [name]` | Import a PNG from the gallery directory and apply it to a named or viewed flag |
+
+Movement advances uniformly on server ticks; defaults are at most 64 blocks and 0.1–600 seconds. A new move replaces the old target. Rotation, scale, and mirroring pivot at the pole's attachment point; offsets use world axes. Default offsets are limited to 16 blocks and scale to 0.05–8. Wind strength defaults to 0–2: `0` still, `0.5` light breeze, `1` standard, `2` strong; commands accept any finite value in the configured range.
+
+### GUI and remote control panel
+
+Right-click an activated special pole to open the core console, or right-click a bound remote panel for the same interface. Ordinary GUI controls do not require OP. **Only uploading new PNGs to the server and `/flag` commands require OP.** Non-OP players may choose and preview local images, but cannot upload; applying existing server images, clearing artwork, editing pose or motion, and configuring redstone remain available.
+
+- **Pose and movement**: draft values stay on the client until the corresponding apply button commits them. Successful changes synchronize to the core, bound panel, and other viewers. Reopening or receiving a read-only refresh does not overwrite unsubmitted drafts with older server values.
+- **Adding local PNGs**: click “Add local PNGs…” and select one or more files with the native dialog. Selecting a file sends nothing. Clicking “Upload and apply” sends it in 16 KiB chunks with progress. The server applies the image and the pose captured at click time together only after validating permission, image, and full pose limits. Failure keeps the candidate for retry without replacing the active flag. Images must be valid PNGs; defaults limit the source to 8 MiB and enforce dimension and pixel limits.
+- **Two separate galleries**: the local gallery stores only paths and in-memory previews for the current client session, in selection order. It does not copy files, upload them, or write into the server directory, and clears after a client restart or disconnect. The server gallery exposes only validated, normalized images named by content SHA-256; applying one also submits the current pose draft.
+- **Clearing artwork**: discards the local staged preview and leaves the local gallery list, original files, and server gallery files untouched. If a server image is active, it also clears that image while preserving pose transforms.
+- **Remote panel**: obtain it from the creative tab; each item can bind independently to one system. Shift-right-click any part of an activated tower, or enter an existing system name at the bottom of its console. Binding stores the system UUID, so renaming keeps the link; if the old system is destroyed, the panel will not control a new system at the same coordinates.
+- **Redstone Rules page**: each core has independent rising-edge and falling-edge actions: none, up, down, or stop. Movement actions have distance and time settings. Input is the maximum ordinary/direct redstone signal across the six neighboring faces of every tower segment from base to top, plus upward signals from the block directly below the base. Only transitions between zero and nonzero trigger edges; sustained power does not retrigger, and loading/reloading records only a baseline. Rules persist in core NBT immediately.
+
+### Configuration, galleries, and compatibility
+
+Files live under `config/yutong_flag/`; the server configuration is authoritative. In r17 the 19 generated Forge configuration comments are Chinese; automatically generated `#Range` labels remain English. To regenerate comments, back up custom values, delete the old `config.toml`, let Forge regenerate it, then restore your values. `gallery/` holds optional administrator-provided `<source>.png` files and normalized `<sha256>.png` server cache files. An OP player imports a source in-game with `/flag gallery <source> [name]`; a dedicated server console cannot perform this local import. The source is retained while a normalized copy is separately stored, so seeing both files is expected. The local client gallery never copies into this directory. Default server cache capacity is 256 images; clearing flags or removing local entries never deletes server files.
+
+The mod targets **Forge 1.20.1** only, not Fabric, NeoForge, or other Minecraft versions. Persistent system state belongs to the core block entity and survives chunk unloads without force-loading. Whether a shader pack handles the cutout mesh correctly in its shadow pass depends on the pack; the mod retains non-translucent alpha-cutout rendering and normal entity shadows. See [DEVELOPMENT.md](DEVELOPMENT.md) for test coverage and per-release verification boundaries. This is **not** an open-source license: see below.
+
+### Feedback
+
+Report issues via **[GitHub Issues](https://github.com/YutongWind/yutong-flag/issues)**. Please include the mod version and JAR name, Minecraft/Forge/Java versions, single-player or dedicated-server setup, reproduction steps, expected versus actual behavior, screenshots if relevant, and client/server `latest.log` or crash reports. Never post access tokens, private information, or large unredacted worlds.
+
+### License
+
+[Yutong's Flag Proprietary Personal Use License 1.0](LICENSE) — the Chinese text and its English translation are included. This is a **limited, revocable proprietary license, not an open-source license**. It permits only installation and use of officially released, unmodified builds for personal study, entertainment, and testing in a personal single-player environment. Commercial use, modification, derivative works, and multiplayer, rented, hosted, or network provision to others require prior express authorization from the author. The work is provided “as is”; read the full bilingual text before use or distribution.
