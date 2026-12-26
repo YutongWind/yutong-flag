@@ -15,5 +15,13 @@ public final class ClientSessionEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         FlagControlScreen.clearSessionState();
+        FlagWorldRenderer.clearSession();
+        ClientImageCache.clearPendingRequests();
+    }
+
+    @SubscribeEvent
+    public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        FlagWorldRenderer.clearSession();
+        ClientImageCache.clearPendingRequests();
     }
 }

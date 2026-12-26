@@ -15,6 +15,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 - **两套控制入口**：核心控制台与可绑定的远程控制盘共享权威状态，已提交的更改实时同步；未提交的输入保留为各自草稿。
 - **平滑升降和红石自动化**：旗面按距离和时间匀速移动，可为上升沿、下降沿分别设定向上、向下或停止。
 - **本地选图更顺手**：在 Windows / macOS 通过原生文件对话框一次选择多张 PNG；本地会话图库与服务端图库分开。
+- **远处也能看见旗面**：已加载区块里的旗帜不再受普通实体追踪距离、默认雾距或世界默认远裁剪面的限制，旗布和微风动画仍按世界坐标绘制。
 
 ## 版本要求
 
@@ -25,7 +26,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 | Java | **17** |
 | 安装位置 | 客户端与服务端都要安装同一版本 |
 
-当前版本：`0.1.0-r21`，模组 ID `yutong_flag`。网络协议为 `9`，**客户端与服务端必须同时更新**，不要与旧协议版本混用。升级前请备份世界和 `config/yutong_flag/`。
+当前版本：`0.1.0-r22`，模组 ID `yutong_flag`。网络协议为 `10`，**客户端与服务端必须同时更新**，不要与旧协议版本混用。升级前请备份世界和 `config/yutong_flag/`。
 
 ## 安装与构建
 
@@ -42,7 +43,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 ./gradlew build
 ```
 
-开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `0.1.0-r21` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
+开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `0.1.0-r22` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
 
 ## 快速上手
 
@@ -102,6 +103,7 @@ config/yutong_flag/
 ## 兼容性与注意事项
 
 - 仅面向 **Forge 1.20.1**；不要安装到 Fabric、NeoForge 或其他 Minecraft 版本。光影是否正确处理镂空旗面的阴影取决于光影包；本模组使用非透明的 alpha 裁切材质并保留实体阴影。
+- **远距绘制不加载区块**：旗杆、底座和顶饰仍是普通方块，受方块视距与光影影响；远处能看到的是已加载区块中旗帜的旗布、姿态、运动与随风动画。未加载区块不会被强制加载，远处显示也不保证被所有光影或第三方渲染模组兼容。
 - 每面旗的持久化状态属于核心方块实体；绑定的控制盘、图片、姿态、运动状态与红石规则都会随存档保存。区块未加载时不会强制加载或误删系统的持久化记录。
 - 当前构建与自动测试结果、各版本功能与实机验证边界以 [DEVELOPMENT.md](DEVELOPMENT.md) 为准。遇到问题前先备份世界与配置；模组按“现状”提供，不对数据丢失或与其他模组/光影的兼容性作保证。
 
@@ -132,6 +134,7 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 - **Two synchronized consoles**: the core console and a bindable remote control panel edit the same committed state. Unsubmitted edits remain local to each open console.
 - **Smooth movement and redstone automation**: move uniformly by distance and time; configure separate rising-edge and falling-edge actions.
 - **Safer image picking**: select multiple PNG files with native file dialogs on Windows and macOS. The local session gallery and the server gallery are separate.
+- **Visible from far away**: flags in loaded chunks are not cut off by normal entity tracking distance, the default fog range, or the vanilla far clip plane; the cloth and wind animation remain drawn in world space.
 
 ### Requirements and installation
 
@@ -142,9 +145,9 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 | Java | **17** |
 | Installation | Install the **same version on both client and server** |
 
-Current version: `0.1.0-r21`, mod ID `yutong_flag`, network protocol `9`. Update client and server together; do not mix incompatible protocol versions. Back up your world and `config/yutong_flag/` before upgrading.
+Current version: `0.1.0-r22`, mod ID `yutong_flag`, network protocol `10`. Update client and server together; do not mix incompatible protocol versions. Back up your world and `config/yutong_flag/` before upgrading.
 
-Place the mod JAR in the `mods/` directory on both sides and remove older `yutong-flag` JARs. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `0.1.0-r21` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
+Place the mod JAR in the `mods/` directory on both sides and remove older `yutong-flag` JARs. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `0.1.0-r22` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
 
 ### Quick start
 
@@ -185,7 +188,7 @@ Right-click an activated special pole to open the core console, or right-click a
 
 Files live under `config/yutong_flag/`; the server configuration is authoritative. In r17 the 19 generated Forge configuration comments are Chinese; automatically generated `#Range` labels remain English. To regenerate comments, back up custom values, delete the old `config.toml`, let Forge regenerate it, then restore your values. `gallery/` holds optional administrator-provided `<source>.png` files and normalized `<sha256>.png` server cache files. An OP player imports a source in-game with `/flag gallery <source> [name]`; a dedicated server console cannot perform this local import. The source is retained while a normalized copy is separately stored, so seeing both files is expected. The local client gallery never copies into this directory. Default server cache capacity is 256 images; clearing flags or removing local entries never deletes server files.
 
-The mod targets **Forge 1.20.1** only, not Fabric, NeoForge, or other Minecraft versions. Persistent system state belongs to the core block entity and survives chunk unloads without force-loading. Whether a shader pack handles the cutout mesh correctly in its shadow pass depends on the pack; the mod retains non-translucent alpha-cutout rendering and normal entity shadows. See [DEVELOPMENT.md](DEVELOPMENT.md) for test coverage and per-release verification boundaries. This is **not** an open-source license: see below.
+The mod targets **Forge 1.20.1** only, not Fabric, NeoForge, or other Minecraft versions. Persistent system state belongs to the core block entity and survives chunk unloads without force-loading. Whether a shader pack handles the cutout mesh correctly in its shadow pass depends on the pack; the mod retains non-translucent alpha-cutout rendering and normal entity shadows. **Distant rendering never force-loads chunks**: poles, bases, and ornaments remain ordinary blocks affected by block view distance and shader settings. Far away, the cloth, pose, movement, and wind animation of flags in loaded chunks are drawn in world space; compatibility with every shader pack or third-party renderer is not guaranteed. See [DEVELOPMENT.md](DEVELOPMENT.md) for test coverage and per-release verification boundaries. This is **not** an open-source license: see below.
 
 ### Feedback
 

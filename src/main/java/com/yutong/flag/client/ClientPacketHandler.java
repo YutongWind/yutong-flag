@@ -8,6 +8,7 @@ import com.yutong.flag.network.ImageChunkPacket;
 import com.yutong.flag.network.OpenControlGuiPacket;
 import com.yutong.flag.network.FlagPanelBindResultPacket;
 import com.yutong.flag.network.FlagRenameResultPacket;
+import com.yutong.flag.network.FlagViewSyncPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -50,5 +51,9 @@ public final class ClientPacketHandler {
 
     public static void handleImageChunk(ImageChunkPacket packet) {
         ClientImageCache.handleChunk(packet);
+    }
+
+    public static void handleFlagView(FlagViewSyncPacket packet) {
+        FlagWorldRenderer.handleSync(packet);
     }
 }

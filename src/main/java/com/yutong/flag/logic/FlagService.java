@@ -66,6 +66,7 @@ public final class FlagService {
         FlagDirectorySavedData.Entry stale = dir.findAt(level.dimension(), pos);
         if (stale != null) {
             dir.remove(stale.id());
+            FlagWorldViews.removed(level.getServer(), stale);
             discardBoundFlags(level, pos);
         }
         FlagDirectorySavedData.Entry entry = dir.create(level.dimension(), pos);
@@ -197,6 +198,7 @@ public final class FlagService {
         if (level == null || !level.hasChunkAt(entry.pole())) { return deny(RequestResult.NOT_LOADED, level, null, null); }
         if (!(level.getBlockEntity(entry.pole()) instanceof SpecialFlagBlockEntity pole)) {
             directory(server).remove(entry.id()); discardBoundFlags(level, entry.pole());
+            FlagWorldViews.removed(server, entry);
             return deny(RequestResult.WRONG_BLOCK, level, null, null);
         }
         FlagRecord record = pole.getRecord();
@@ -440,9 +442,16 @@ public final class FlagService {
     public static void invalidateCore(ServerLevel level, SpecialFlagBlockEntity pole, String why) {
         BlockPos pos = pole.getBlockPos();
         FlagRecord record = pole.getRecord();
+        MinecraftServer server = level.getServer();
         if (record != null) {
-            directory(level.getServer()).remove(record.id());
+            directory(server).remove(record.id());
+            FlagWorldViews.removed(server, record.id(), record.dimension());
             debug("reset {} at {}: {}", record.name(), pos, why);
+        }
+        FlagDirectorySavedData.Entry stale = directory(server).findAt(level.dimension(), pos);
+        if (stale != null) {
+            directory(server).remove(stale.id());
+            FlagWorldViews.removed(server, stale);
         }
         discardBoundFlags(level, pos);
         pole.resetFlagData(true);
@@ -453,9 +462,16 @@ public final class FlagService {
     public static void onCoreRemoved(ServerLevel level, SpecialFlagBlockEntity pole) {
         BlockPos pos = pole.getBlockPos();
         FlagRecord record = pole.getRecord();
+        MinecraftServer server = level.getServer();
         if (record != null) {
-            directory(level.getServer()).remove(record.id());
+            directory(server).remove(record.id());
+            FlagWorldViews.removed(server, record.id(), record.dimension());
             debug("released {} at {}: core removed", record.name(), pos);
+        }
+        FlagDirectorySavedData.Entry stale = directory(server).findAt(level.dimension(), pos);
+        if (stale != null) {
+            directory(server).remove(stale.id());
+            FlagWorldViews.removed(server, stale);
         }
         discardBoundFlags(level, pos);
         pole.clearAfterRemoval();
@@ -479,11 +495,16 @@ public final class FlagService {
                 record.rename(entry.name());
                 pole.setChanged();
             }
+            FlagWorldViews.refreshAndBroadcast(level, pole.getBlockPos());
             return;
         }
         // The per-core copy is authoritative for appearance. Replace only an index entry for this exact location.
-        if (entry != null) { dir.remove(entry.id()); }
+        if (entry != null) {
+            dir.remove(entry.id());
+            FlagWorldViews.removed(level.getServer(), entry);
+        }
         if (!dir.restore(record)) { invalidateCore(level, pole, "could not restore unique identity in directory"); }
+        else { FlagWorldViews.refreshAndBroadcast(level, pole.getBlockPos()); }
     }
 
     /** Called by ordinary pole/base/top removal before their block entity is discarded. Resets the owning core in place. */
@@ -502,6 +523,7 @@ public final class FlagService {
                 invalidateCore(level, pole, "structural component broken at " + broken);
             } else {
                 directory(level.getServer()).remove(entry.id());
+                FlagWorldViews.removed(level.getServer(), entry);
                 discardBoundFlags(level, entry.pole());
             }
         }
@@ -526,9 +548,11 @@ public final class FlagService {
                     if (existing != null && existing.id().equals(record.id())
                             && (installed == null || installed.id().equals(record.id()))) {
                         if (installed == null) { pole.setRecord(record); }
+                        FlagWorldViews.refreshAndBroadcast(level, record.pole());
                         moved++;
                     } else if (existing == null && installed == null && dir.restore(record)) {
                         pole.setRecord(record);
+                        FlagWorldViews.refreshAndBroadcast(level, record.pole());
                         moved++;
                     } else if (existing == null || existing.id().equals(record.id())) {
                         discardBoundFlags(level, record.pole());
@@ -553,9 +577,12 @@ public final class FlagService {
                 FlagRecord record = pole.getRecord();
                 if (!pole.isActivated() || record == null || !entry.id().equals(record.id()) || !isCoreStillValid(level, entry.pole(), pole)) {
                     invalidateCore(level, pole, "loaded structure failed verification");
+                } else {
+                    FlagWorldViews.refreshAndBroadcast(level, entry.pole());
                 }
             } else {
                 dir.remove(entry.id());
+                FlagWorldViews.removed(server, entry);
                 discardBoundFlags(level, entry.pole());
             }
         }
@@ -579,6 +606,7 @@ public final class FlagService {
         MinecraftServer server = level.getServer();
         if (server == null) { return; }
         BlockPos pos = location.immutable();
+        FlagWorldViews.refreshAndBroadcast(level, pos);
         UUID actorId = actor == null ? null : actor.getUUID();
         for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
             if (!validPlayer(viewer) || viewer.getUUID().equals(actorId)) { continue; }

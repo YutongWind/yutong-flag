@@ -4,12 +4,14 @@ import com.yutong.flag.logic.FlagMotion;
 import com.yutong.flag.logic.FlagRecord;
 import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.FlagSymmetry;
+import com.yutong.flag.logic.FlagWorldViews;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -179,6 +181,7 @@ public class FlagEntity extends Entity {
             this.isMoving = false; this.moveSpeed = 0.0; this.moveTicksRemaining = 0;
             this.animationStartY = this.getY(); this.animationTotalTicks = 0;
             this.publishAnimationState();
+            this.refreshWorldView();
             return;
         }
         FlagMotion.StepResult step = FlagMotion.step(this.getY(), this.targetY, this.moveSpeed, this.moveTicksRemaining);
@@ -188,6 +191,14 @@ public class FlagEntity extends Entity {
             this.isMoving = false; this.moveSpeed = 0.0; this.moveTicksRemaining = 0;
             this.animationStartY = this.targetY; this.animationTotalTicks = 0;
             this.publishAnimationState();
+            this.refreshWorldView();
+        }
+    }
+
+    /** Settled motion is broadcast once; per-tick movement is interpolated from the plan on each client. */
+    private void refreshWorldView() {
+        if (this.level() instanceof ServerLevel serverLevel && this.hasBinding) {
+            FlagWorldViews.refreshAndBroadcast(serverLevel, new BlockPos(this.boundX, this.boundY, this.boundZ));
         }
     }
 

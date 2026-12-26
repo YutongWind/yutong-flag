@@ -23,8 +23,8 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // r15: uploads carry the staged appearance with the image; protocol 9 is not compatible with r14.
-    private static final String PROTOCOL = "9";
+    // r22: global flag-view upserts/removals; protocol 10 is not compatible with r21 or earlier.
+    private static final String PROTOCOL = "10";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;
@@ -45,6 +45,7 @@ public final class ModNetwork {
         CHANNEL.registerMessage(nextId++, FlagPanelBindResultPacket.class, FlagPanelBindResultPacket::encode, FlagPanelBindResultPacket::decode, ModNetwork::handlePanelBindResult, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(nextId++, FlagRenamePacket.class, FlagRenamePacket::encode, FlagRenamePacket::decode, ModNetwork::handleRename, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(nextId++, FlagRenameResultPacket.class, FlagRenameResultPacket::encode, FlagRenameResultPacket::decode, ModNetwork::handleRenameResult, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, FlagViewSyncPacket.class, FlagViewSyncPacket::encode, FlagViewSyncPacket::decode, ModNetwork::handleFlagView, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendOpenGui(ServerPlayer player, OpenControlGuiPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
@@ -57,6 +58,7 @@ public final class ModNetwork {
     public static void requestImage(ImageRequestPacket packet) { CHANNEL.sendToServer(packet); }
     public static void sendSync(ServerPlayer player, FlagStateSyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
     public static void sendGallery(ServerPlayer player, GallerySyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
+    public static void sendFlagView(ServerPlayer player, FlagViewSyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
 
     private static void client(NetworkEvent.Context context, Runnable runnable) {
         context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> runnable));
@@ -89,6 +91,9 @@ public final class ModNetwork {
     }
     private static void handleRenameResult(FlagRenameResultPacket packet, Supplier<NetworkEvent.Context> ctx) {
         client(ctx.get(), () -> ClientPacketHandler.handleRenameResult(packet));
+    }
+    private static void handleFlagView(FlagViewSyncPacket packet, Supplier<NetworkEvent.Context> ctx) {
+        client(ctx.get(), () -> ClientPacketHandler.handleFlagView(packet));
     }
     private static void handleRename(FlagRenamePacket packet, Supplier<NetworkEvent.Context> ctx) {
         server(ctx, player -> {

@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前发行版本：**0.1.0-r21**（补齐游戏内项目页面与问题反馈的 GitHub 元数据）。运行说明与用户操作见 [README.md](README.md)，可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及后续各版的变更与验证记录见本文件末尾。r21 仅补齐元数据、同步文档及版本号，沿用网络协议 **9**；配置键、默认值、校验、运行逻辑、界面和存档均不变。r17 起配置注释为中文（Forge 自动生成的 `#Range` 标签仍为英文）；保留原生会话本地图库与服务端图库分离、上传并应用原子提交、每核心独立 NBT、四档吸附滑块、个人使用许可、控制盘绑定、核心原地改名、双界面同步与底座下方红石输入。
+当前发行版本：**0.1.0-r22**（仿 MTR 思路的独立世界空间旗布渲染，加载区块中的旗面不受普通实体追踪距离、默认雾距与世界远裁剪面限制）。运行说明与用户操作见 [README.md](README.md)，可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及后续各版的变更与验证记录见本文件末尾。r22 保留 r21 的 GitHub 元数据、r17 的迎风飘扬四档幅度与中文配置注释，以及原生会话本地图库、上传并应用原子提交、每核心独立 NBT、个人使用许可、控制盘绑定、核心原地改名、双界面同步与底座下方红石输入；网络协议升为 **10**，新增持久化远景显示索引和客户端独立绘制通道。
 
 ## r04 需求对照
 
@@ -28,7 +28,7 @@
 - `registry/ModCreativeTabs`、`ClientSessionEvents`、`logic/FlagGuiDraft`、`logic/FlagNameTable`：r10 新增独立创造页签（`DeferredRegister` 注册）、退出会话草稿清理、无 Minecraft 依赖的 GUI 暂存状态/按 ID 轮换算法、独立可单测的名称占用表。`client/FlagControlScreen` 从草稿恢复原始输入及当前飘动档位，不把每次服务端回显写回输入；图库按钮显示选中 ID 在权威列表里的当前位置。r11 的 `client/FlagAmplitudeSlider` 继承 `AbstractWidget`，自绘四个档位的轨道/刻度/滑块并处理指针点击、拖动、释放，通过 `IntConsumer` 调用草稿；`logic/FlagWaveDetents` 固定四档、指针吸附、旧值显示映射与文案键。文档更正：r11 初版记录中的 `AbstractSliderButton`、滚轮/键盘行为并非实际实现，用户实机反馈的是鼠标拖动可用。滑块只改草稿，应用经样式包与服务端校验，不新增网络包。r12 `ModItems` 加入 `flag_control_panel`（`FlagControlPanelItem`，单件堆叠），页签陈列四段部件加控制盘；草稿增加两沿红石规则和面板名称输入，按目标保留；`FlagControlScreen` 同一屏幕切换主界面/红石页，核心与远程共用所有操作入口。
 - `client/ClientImageCache`：本地候选用 `DynamicTexture` 预览；服务器规范图片按 ID 下载、注册/替换动态纹理、引用计数与释放；未加载时用动态占位/小图。网络收包切回渲染线程。
 - `network/ModNetwork`、`ImageTransferManager`：定义独立协议版本；服务端处理 OpenGui、FlagAction、Style、Gallery、ImageRequest、UploadChunk；同步 `FlagSnapshot`/`Result`。图片上传只在完整接收并验证后写入，按每玩家速率/字节和全局内存预算限额。
-- `block/SpecialFlagBlockEntity`、`logic/FlagDirectorySavedData`、`FlagRecord`、`FlagService`：r12 起每个核心 BE 的 `FlagSystem` 保存自己的 `FlagRecord`（UUID、名称、维度/位置、朝向、运动、图片、姿态、对称、幅度），`RedstoneRule` 保存该核心的两沿规则；`FlagDirectorySavedData` 仅保存 UUID/名称/维度/核心坐标的路由索引，供全局名称唯一性、按名指令与远程盘寻址，不存图片、外观或红石动作。`FlagSavedData` 只保留作 r11 旧档的启动迁移源；核心 BE 是运行时旗帜数据权威。`FlagNameTable` 管理名称占用与单调自动编号；客户端从不直接改 BE 字段。
+- `block/SpecialFlagBlockEntity`、`logic/FlagDirectorySavedData`、`FlagRecord`、`FlagService`：r12 起每个核心 BE 的 `FlagSystem` 保存自己的 `FlagRecord`（UUID、名称、维度/位置、朝向、运动、图片、姿态、对称、幅度），`RedstoneRule` 保存该核心的两沿规则；`FlagDirectorySavedData` 保存 UUID/名称/维度/核心坐标的路由索引，供全局名称唯一性、按名指令与远程盘寻址；r22 起另存用于远景复绘的小型显示缓存，不存图片字节或红石动作。核心 BE 仍是运行时完整旗帜数据的权威。`FlagSavedData` 只保留作 r11 旧档的启动迁移源；`FlagNameTable` 管理名称占用与单调自动编号；客户端从不直接改 BE 字段。
 - r13：`FlagControlPanelItem` 覆盖 `useOn` 处理已激活塔体任意部件的 Shift+右键绑定，普通右键经 `use` 打开共享控制界面；`findCore` 只沿连续塔体定位，点击无关方块不会绑定。物品模型改回标准 `parent: minecraft:item/generated` 与 `textures.layer0` 指向实际 PNG；配方注册名和贴图字节未变。`FlagRedstoneRule.triggeredEdge` 集中零交叉判定，`SpecialFlagBlockEntity.serverTick` 只在 inactive/无记录时重置基线、激活后首 tick 仅采样，后续由 `cellPower` 对每格塔体的六向相邻位置分别查询普通/直接红石信号。
 - `FlagControlScreen` 主界面名称旁新增改名编辑态；`FlagRenamePacket` / `FlagRenameResultPacket` 与 `FlagService.renameByTarget` 仅改目标系统的目录名和核心记录，沿用 `FlagNameTable` 校验和 UUID；成功后向持有同一 UUID 控制盘的在线玩家刷新提示名，失败保留用户输入。该入口不需要 OP，但要求核心有效且目标交互已授权；命令入口保持 OP。
 - r14：`logic/FlagConsoleInputs` 保存上次成功提交的移动距离、时长和方向（默认 `5`、`10`、向上），作为核心 NBT 的 `MotionInputs` 持久化；`FlagRedstoneSampling.basePower` 把底座下方的向上输入并入塔体聚合。`FlagGuiDraft` 的 `adoptCommitted*` 只采纳权威值实际改动的字段，保留无关草稿；`FlagControlScreen` 以目标 UUID 为权威键、核心/远程 target 为草稿键，客户端收包回调 `receiveStateSync` 更新打开的屏幕或后台草稿；`FlagService.notifyViewers` 在成功提交和系统状态变化后推送最新快照。
@@ -36,6 +36,7 @@
 - r16：新增 `client/NativeImageChooser`：Windows 启动隐藏的 STA PowerShell 子进程调用 `System.Windows.Forms.OpenFileDialog` 的 `Multiselect`，仅将选中路径以 UTF-8→Base64 行返回，由纯 Java `logic/FlagDialogSelection.decode` 还原；WinForms 不可用则回退 Swing，其他桌面 macOS 用 AWT `FileDialog.setMultipleMode(true)`、其余用 `JFileChooser` 文件多选。`FlagControlScreen` 继续做逐文件大小/PNG/像素检查，不因换对话框而放宽服务器权威校验；本地图库未动，仍只在内存保留路径与按需预览。r16 修正 r15 文档中把 AWT 当可靠 Windows Explorer 对话框的表述：r15 的 Java `FileDialog` 在用户 Windows 上出现文件夹选择语义，不能稳定完成其设计目标。新增纯 Java `logic/FlagScreenFit`，渲染前将完整 600×384 设计画布等比缩放并居中，鼠标/拖动/滚动/悬停均按同一映射逆变换到设计坐标；未改控件和拖动档位逻辑。
 - r17：`config/FlagConfig` 的 19 条 `B.comment(...)` 都改为中文实际说明；`requiredPermissionLevel` 按 r12 之后的权限边界描述为上传新图片及 `/flag` 指令所需等级，不再沿用“每次修改都需要 OP”的旧说法。只改说明和 `mod_version`，不改键名、默认值、范围、访问器、客户端或网络；Forge 自动添加的 `#Range:` 标签仍为英文。已有配置可能保留旧注释，需备份自定义值后让 Forge 重新生成才会出现新说明。
 - r21：`src/main/resources/META-INF/mods.toml` 顶层新增 `issueTrackerURL="https://github.com/YutongWind/yutong-flag/issues"`，`[[mods]]` 新增 `displayURL="https://github.com/YutongWind/yutong-flag"`。前者供 Forge 的问题反馈入口使用，后者供模组列表的项目页面使用；两项都只是目标仓库的链接，不新增自动更新检查、发布文件下载、遥测或后台上传。`gradle.properties` 的 `mod_version` 升为 `0.1.0-r21`，由现有 `processResources` 展开进成品元数据。工作区已有 r18～r20 的本地版本标签，本次不复用版本号或标签。README 与发布介绍同步补齐 GitHub 地址及 r21 版本，未改任何 Java、资源行为、语言文本或依赖。
+- r22：`logic/FlagViewState`、`FlagViewStore`、`FlagWorldViews` 保存并校验公开的显示快照（身份、维度、杆坐标、图片 ID、完整姿态、朝向、运动计划）；`FlagDirectorySavedData` 增加轻量持久显示缓存，`FlagViewSyncPacket` 广播更新/移除，`ModNetwork` 协议升为 `10`。`client/FlagEntityRenderer` 抽出共用 `FlagShapeRenderer`，原 `FlagEntity` 追踪与阴影路径保留。`client/FlagWorldRenderer` 在 `AFTER_ENTITIES` 仅补画当前维度中未被实体追踪的旗布，协调离散运动、纹理加载与缓存；需要时临时扩展投影远裁剪面、调整该批次的着色器雾参数，最后恢复。杆、底座、顶饰仍是普通方块；不强制加载区块、不改变实体追踪范围或碰撞。详见末尾 r22 记录。
 - `logic/FlagConfig`、`config/yutong_flag/config.toml`：配置与库同根。运行时生成的配置在开发目录 `run/config/yutong_flag/`。
 
 ## 状态与同步约定
@@ -55,6 +56,7 @@
 - r14：协议升为 `8`。`FlagSnapshot` 在规则后追加本次成功提交的移动输入（`consoleInputs`）和系统记录 UUID（`flagId`），客户端以 UUID 判断是否同一系统、仅更新服务端已提交的字段。`SpecialFlagBlockEntity` 将同样的移动输入写入 `MotionInputs`，旧 r13 核心缺失时回退默认值。成功移动、改名、动画/规则/图片应用、重置、红石触发与核心失效均向其他在线查看者发送定向状态同步；操作者仍收到原操作的请求回执，上传仍只由匹配的 `uploadId` 结束本地进度。未提交草稿不离开客户端，不因同步发包而写入核心 NBT。
 - r15：协议升为 `9`。`ImageUploadPacket` 保留 `transferId/target/totalChunks/index/data`，每个分块新增点击“上传并应用”时从草稿解析的 `FlagTransform`（八个浮点姿态/幅度字段及镜像枚举）；其他状态、动作、样式、图库、红石、改名与下载包布局沿用。服务端仍先验证 OP、分块大小/顺序及总字节上限，规范化入库后再在 `FlagService.assignUploadedImage` 校验有效目标、数值、授权和图片存在性，一并写入图片 ID、偏移、缩放、旋转、对称与幅度；任何一步拒绝都不替换已生效的图片或姿态。操作者的成功回执仍由匹配的 `uploadId` 结束进度并采纳已提交字段。未改动任何核心 NBT 标签或规范图库文件格式。
 - r16：网络协议仍为 `9`、`ModNetwork.PROTOCOL="9"`，全部数据包与每条核心 NBT/配置字段沿用 r15。变化只在客户端选择窗口、绘制/输入映射和旗面渲染：`entityCutoutNoCull` 以纹理 alpha 裁切、丢弃 alpha 0 像素、保留足够不透明像素并写入不透明深度，不是 translucency 排序；`shadowRadius=0.6F` 恢复原版实体阴影。服务端及世界存档不需要迁移；不从客户端选择框直接传路径到服务端。
+- r22：协议升为 `10`。登录与状态变化通过 `FlagViewSyncPacket` 同步可供任意观察者绘制的场景描述，不复用带权限快照；客户端 `FlagViewStore` 拒绝畸形/越界数据、按 UUID 幂等更新并区分维度，退出清理。已由普通实体通道跟踪的旗帜仍由原渲染器绘制，世界空间通道只补缺失的旗布，避免双画、双影。离散运动在客户端按 `FlagMotion.sampleY` 连续采样；服务器权威高度、实际区块加载、存档 NBT 与配置键均未改，不新增区块强制加载或实体追踪距离配置。
 
 ## 配置、资源与安全边界
 
@@ -102,6 +104,9 @@
 | r16 `logicTest` | 新增 7 项窗口适配及回传解码测试；直接离线 wrapper 最终 **75 tests found / 75 successful / 0 failed**，BUILD SUCCESSFUL in 2m 5s；只保留既有弃用警告 |
 | r16 `build` | 用短网络超时避免 ForgeGradle 环境探测卡住，离线单 worker 最终退出码 0，**BUILD SUCCESSFUL in 15s；75/75 tests 成功**，成品 230,075 字节 / 144 条目，详见末尾 r16 记录 |
 | r16 `runServer` | 最终版离线单 worker 冒烟退出码 0，**BUILD SUCCESSFUL in 30s**，Done (2.622s)，100 tick 后正常停服并保存三个维度，无模组异常；没有真实玩家窗口或光影客户端，详见末尾 r16 记录 |
+| r21 `logicTest` / `build` | 仅元数据补齐的既有验证：75/75，BUILD SUCCESSFUL in 13s，十项任务五项执行；按小改边界未运行服务端冒烟，详见末尾 r21 记录 |
+| r22 `logicTest` / `build` | 显式 JDK 17 离线单 worker 构建退出码 0，**BUILD SUCCESSFUL in 11s**；`logicTest` **84 tests found / 84 successful / 0 failed / 0 skipped**、19 个测试容器成功；成品 **254,607 字节**，详见末尾 r22 记录 |
+| r22 `runServer` | 显式 JDK 17 离线单 worker 退出码 0，**BUILD SUCCESSFUL in 27s**，`Done (2.481s)!`，100 tick 后停服并保存三个维度；日志未发现异常或模组报错，无真实客户端玩家，详见末尾 r22 记录 |
 
 以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
@@ -122,9 +127,11 @@
 - **r14 验收边界**：用户确认 r13 的材质、绑定/填名与红石已可用，新反馈是控制盘与核心 GUI 所填信息要对应并互相更新、底座正下方接红石无反应。r14 的权威数据采纳、未提交草稿保留及下方输入聚合仅做纯逻辑测试；输入方向对照本地 Mojmap `RedStoneWireBlock.getSignal` 字节码，普通/直接信号查询仍走真实 Minecraft 方法，但**未在真实双客户端/专用服务端用两名玩家同时操作，也未自动搭建真实世界红石回路验收 r14 的最终效果**。需备份后实机验证：核心移动/停止/重置/姿态/幅度/图库/规则各提交一次，控制盘立即随之变化，反向同样生效；重新打开与改名后依然一致，失败或只应用部分字段不污染其他草稿；底座下方红石线通断分别触发上升与下降沿。不得把编译与冒烟写成已完成真实世界多人验收。
 - **r15 验收边界**：用户反馈本地 PNG 加载体验需改原生多选、本地/服务端图库应分开，并质疑服务端目录多出的复制图片。r15 已通过本地图库纯逻辑测试、完整构建、成品元数据/资源/网络协议核对和专用服务端冒烟；**未用真实玩家完成多选→本机预览→轮换/移出→OP 上传→另一界面采纳的端到端实机流程，也未测多人上传中同时修改姿态、拒绝/超时/重试与真实客户端内存占用**。服务端保留原名导入源与规范化哈希缓存是 r06 已文档化行为，r15 不删改既有目录；真实误操作或运行异常需真实客户端与服务端日志才能进一步诊断。
 - **r16 验收边界与实机反馈**：用户截图中 r15 的选图按钮弹出“选择文件夹”，且要求 x4 逻辑分辨率适配、旗面在光影下产生非透明实体投影；r16 修改三处并做纯逻辑/构建/冒烟核对。**本代理未打开并点击真实 WinForms 对话框，未在真实 OpenGL 客户端肉眼验证各 GUI Scale/中英文布局或拖动四档滑块，也未进带光影的世界检查阴影贴图**。Windows PowerShell 脚本已由 PowerShell AST 语法解析 0 错误，Java 编译/成品类及常量核对；未直接执行自动弹窗以避免干扰桌面。`FlagDialogSelection` 验证的是回传解码，不冒充 OS 对话框自动化。真实光影是否将裁切网格纳入其阴影通道由光影实现决定，本模组只提供标准非透明裁切类型、保留法线/顶点与正阴影半径，不承诺特定光影包效果。需要用户在 r16 客户端复测：点击添加出现文件窗口、Ctrl/Shift 多选、取消、中文/空格路径，x4 下完整显示且四档滑块/右侧四行能点击拖动，光影中为镂空/不透明区域产生期望的影子。
+- **r22 验收边界与已知范围**：用户要求像 MTR 的轨道渲染一样远处仍可看见旗帜实体。r22 的实际验证为纯逻辑/网络编码回归、两轮编译、完整构建、成品类核对和专用服务端冒烟；**本代理未启动真实 OpenGL 客户端远眺、未肉眼确认不同距离下的轮廓、动画、遮挡与雾效果，也未自动验证真实玩家跨维度/重连时的远端同步**。远距通道只补画加载区块中已经激活的有效旗帜**旗布**；旗杆、底座、顶饰仍由普通方块渲染，未加载区块不生成旗面、不强制加载。近处仍由原实体渲染并提供原版投影；远景补画使用独立无雾批次，不承诺所有光影/第三方渲染器兼容，也不改变小地图或其他模组对实体的可见性。若有视觉异常，请记录双方版本与协议、距离、视角、光影/渲染模组、截图和日志。
 
 ## 版本与发布记录
 
+- **0.1.0-r22**：新增 MTR 思路的独立世界空间远景旗布绘制：服务端持久化并同步公开显示快照，客户端仅补画当前维度未被实体跟踪的旗面，按需扩展远裁剪面并绕过该批次雾距；近处原渲染路径和阴影保持，不重复绘制。不强制加载区块、不改变碰撞、运动规则、命令、GUI 或配置。协议由 `9` 升为 `10`，客户端与服务端必须同时更新；新增 9 项远景状态/存储回归，共 **84 项通过**；完整构建和 100 tick 服务端冒烟成功，真实客户端远眺尚未实机验收。详见末尾 r22 记录。
 - **0.1.0-r21**：补齐 Forge 元数据中的项目主页 `displayURL` 与问题反馈 `issueTrackerURL`，均指向公开 GitHub 仓库及 Issues；发布介绍填写 GitHub 地址，README 中英双语同步版本与链接说明。不改 Java、客户端/服务端行为、配置、资源文本、许可证或存档；协议仍 `9`，与 r17 的协议号相同。75 项自动逻辑测试通过，完整构建成功；按纯元数据小改动边界不执行服务端冒烟，游戏内链接点击未由本代理实机操作。详见末尾 r21 记录。
 - **0.1.0-r17**：配置文件的 19 条英文说明翻译为中文，并修正权限说明以符合当前仅上传新图与命令要求 OP 的规则。只改注释字符串和版本号，网络协议仍 `9`，配置键、默认值、范围、行为与存档不变；75 项自动测试全通过，完整构建成功。按用户约定此类纯文本小改动不执行服务端冒烟。详见末尾 r17 记录。
 - **0.1.0-r16**：Windows 原生文件选择改用 WinForms `OpenFileDialog` 真多选（macOS 原生 AWT、其他桌面 Swing 备用）；控制台按当前逻辑视口等比适配并逆变换鼠标/拖动，解决 x4 过大；旗面改为 alpha 裁切非透明类型并恢复实体投影半径。网络协议仍 `9`、无数据迁移；新增 7 项适配/解码测试，总计 75 项；成品 230,075 字节。详见末尾 r16 记录。
@@ -442,3 +449,23 @@ r14 已交付后，用户基于核心控制台截图与服务端 `gallery` 目�
 - **实际改动**：`src/main/resources/META-INF/mods.toml` 新增 `issueTrackerURL="https://github.com/YutongWind/yutong-flag/issues"` 与 `displayURL="https://github.com/YutongWind/yutong-flag"`；`gradle.properties` 改为 `mod_version=0.1.0-r21`；README、发布介绍与本文档同步当前版本、链接和上述边界。没有修改 `ModNetwork.PROTOCOL`（仍为 `9`）、`FlagConfig`、Java 逻辑、模型/贴图/语言资源或依赖。r21 不声称包含 r18～r20 的任何动画或渲染改动；那些版本号已由本地历史标签占用，因此本版顺序使用 r21。
 - **构建与回归**：使用已有 JDK 17 直接运行项目 wrapper，参数为 `build --offline --no-daemon --no-watch-fs --console=plain --max-workers=1`，退出码 0，**BUILD SUCCESSFUL in 13s**，10 个任务中 5 个执行、5 个为最新，仅报告既有 Gradle 9 弃用提示。`logicTest` **75 tests found / 75 successful / 0 failed**，18 个测试容器全部成功；`compileJava`、`compileLogicTest` 等复用已编译且被任务输入追踪的输出，资源处理、打包、重混淆与最终构建实际执行。未因版本号变更误称重新跑遍运行时功能。按仅元数据的小改动边界未执行 `runServer` 或 100 tick 冒烟；未实机点击 Forge 模组菜单的两个链接。
 - **成品核对**：`build/libs/yutong-flag-0.1.0-r21.jar` **232,869 字节 / 144 条目**，SHA-256 `16DCD3BE2F2C60121A83C8BBD30E7B4F591E360BD7F7BB7E40FE44702E132316`。实际从成品读取 `META-INF/mods.toml` 确认版本 `0.1.0-r21`、`modId="yutong_flag"`、`displayName="Yutong's Flag"`、`authors="YuTong_wind"`、两项 GitHub 地址、Forge `[47,)` 与 MC `[1.20.1,1.21)`；`META-INF/MANIFEST.MF` 的 `Implementation-Version` 为 `0.1.0-r21`。成品保留核心类，未生成嵌套 Jar；此前全部构建产物保留，本次新增 r21 成品。Forge 菜单中按钮的具体外观与点击后的系统浏览器由 Forge 和桌面环境决定，本记录仅确认打包元数据的字段与 URL 正确。
+
+## r22 远距离旗帜显示（2026-12-26）
+
+### 需求与实现路线
+
+- **用户请求**：希望像 MTR 铁路的轨道实体渲染那样，让旗帜实体隔很远也能看见。r22 借鉴的是“独立于普通实体追踪的客户端场景渲染”思路，没有引入 MTR 依赖，也没有把轨道渲染代码复制进项目。
+- **服务端持久描述**：核心的完整记录仍由核心方块实体保存，红石规则、图片、动画状态和运动权威不变。`FlagDirectorySavedData` 在路由索引旁增加轻量可选显示条目，`FlagWorldViews.capture` 从有效核心、已保存记录、当前实体位置与剩余移动 tick 生成 `FlagViewState`；`FlagViewState.isValid` 检查 UUID、维度资源路径、杆坐标、图片 ID、变换字段、朝向、参考系及运动状态。`FlagViewStore` 以 UUID 幂等 upsert/remove，按维度筛选，非法或损坏数据不发布。登录、激活、改名、姿态/图片应用、开始/停止/重置/完成移动、核心拆毁/失效及存档恢复路径刷新或撤销公开显示；仅为描述按需广播，不逐帧发送位置或网格。
+- **独立协议**：协议从 `9` 升到 `10`（r22 不兼容 r21 或更早客户端/服务端）。`FlagViewSyncPacket` 只承载公开的显示信息，带 present 的更新/移除、长度受限字符串、完整姿态与运动计划；客户端 `FlagViewStore` 对无效更新安全忽略。不是授权控制台快照的替代品，不携带图片字节、本地路径、控制盘 UUID 或红石规则。登录时同步、退出或切换服务器时清理客户端索引。
+- **共用几何，两套可见范围**：`FlagShapeRenderer` 保留原旗面网格、纹理 alpha 裁切、姿态、镜像、柔波、缓动及近处实体的正常投影；`FlagEntityRenderer` 与新增 `FlagWorldRenderer` 共用它。`FlagWorldRenderer` 在客户端 `AFTER_ENTITIES` 阶段运行，只处理当前维度中已缓存的有效状态，并把 `level.entitiesForRendering()` 中实际绑定到同一核心的 `FlagEntity` 排除在补画集合之外；近距离仍由原实体路径画一次，无跟踪实体时才由远景通道补上。不会为了显示把原实体追踪范围改成无限，也不改变碰撞或实体剔除。
+- **真正的远景范围**：仅绕过实体追踪不够，原版透视仍会在世界默认远裁剪面之外切掉补画，雾也会吞没远旗。`FlagWorldRenderer` 根据相机到杆、偏移、缩放后的旗面宽度/高度估算最远可见距离，需要时从当前透视的垂向焦距恢复 FOV，以同一帧缓冲宽高比重建更远 far plane（设置合理数值上限避免非有限值），并仅为该批无雾设置着色状态与投影排序；`finally` 恢复原投影、雾起点/终点/形状，之后世界阶段不受影响。默认雾、实体光暗、光照和裁剪仍由实际客户端/光影实现决定；不承诺与所有光影或渲染模组兼容，远距补画不创建新的阴影映射或实体追踪。
+- **离散运动与图片**：`FlagWorldRenderer` 对移动状态按到达客户端的权威起点、终点、剩余 tick 与本地单调时钟，用现有纯逻辑 `FlagMotion.sampleY` 连续采样；停止/重置/完成以新状态替换，不持续发包。只引用客户端已经加载且校验过的服务端规范图片，必要时沿用既有请求/缓存机制；未拿到纹理不显示伪造图片。旗杆、底座、顶饰仍然是普通方块，继续受区块加载与方块视距控制；本版不强制加载区块，不改变任何配置键、默认值、命令、GUI 或上传权限。
+
+### 文件与验证边界
+
+- **新增**：`client/FlagShapeRenderer`、`client/FlagWorldRenderer`、`logic/FlagViewState`、`logic/FlagViewStore`、`logic/FlagWorldViews`、`network/FlagViewSyncPacket`、`test/logic/FlagViewStateTest`。**修改**：`client/FlagEntityRenderer`、`ClientPacketHandler`、`ClientSessionEvents`、`ClientImageCache`、`entity/FlagEntity`、`CommonEvents`、`FlagDirectorySavedData`、`FlagService`、`ModNetwork`、`gradle.properties` 及用户文档。未新增语言键或配置项，未改模型、贴图、图库权限与操作方式。
+- **新增自动测试（9 项）**：`FlagViewStateTest` 覆盖合法静止/移动/极限范围状态、无效 UUID/维度/坐标/图片/朝向/变换拒绝、非法运动时钟、facing 到 yaw 映射、存储重复 upsert 幂等、维度隔离、非法包忽略、更新/移除、远距离运动 `sampleY`、会话清理与畸形 NBT 回退。它们是不加载 Minecraft 的纯 JUnit 测试；编码格式、客户端同步生命周期和渲染帧须由构建、源码/字节码核对及真实客户端补足。
+- **编译与完整构建**：使用已有 Oracle JDK 17.0.8、项目 Gradle Wrapper 8.8，显式关闭 ForgeGradle 联网环境探测并离线单 worker 执行；`compileJava` 先通过了两轮实际编译（初版、最终远投影/雾方案），改版本到 `0.1.0-r22` 后完整 `build --offline --no-daemon --no-watch-fs --console=plain --max-workers=1` 退出码 0，**BUILD SUCCESSFUL in 11s**。`logicTest` 报告 **84 tests found / 84 successful / 0 failed / 0 skipped**，19 个测试容器成功、0 失败；`test` 任务由项目配置跳过，实际回归由专用 `logicTest` 运行。此次工作区中 r18～r20 的本地构建不属于发布成品，不删除任何旧产物，也未对 r18/r19/r20 动画做新宣称。
+- **成品核对**：`build/libs/yutong-flag-0.1.0-r22.jar`，**254,607 字节 / 151 条目**，SHA-256 `D41B203A90BA1CD904F8272E945AAE238151F504E2DC48E456AF55D22EE59459`。实际解包确认 `META-INF/mods.toml` 中 `modId="yutong_flag"`、`version="0.1.0-r22"`、`displayName="Yutong's Flag"`、`authors="YuTong_wind"`、GitHub 项目主页/反馈地址、Forge `[47,)`、Minecraft `[1.20.1,1.21)`；MANIFEST 的 `Implementation-Version` 为 `0.1.0-r22`；r22 新增的状态、存储、同步、共用与远景渲染类均已打入成品。旧版本 jar 保留。
+- **专用服务端冒烟**：同显式 JDK 17 离线单 worker `runServer -PsmokeTicks=100` 退出码 0，**BUILD SUCCESSFUL in 27s**；日志显示 `Done (2.481s)!`，到 100 tick 由开发冒烟处理器停服并保存三个维度，无异常、无模组报错。该冒烟证明服务端可加载本版类与生命周期，不含真实客户端玩家、渲染帧或跨距离/跨维度实测。
+- **尚未实机验收**：本代理没有带 OpenGL 的客户端窗口，未看到实际远景是否清晰、是否被自定义光影/着色器雾效遮盖、是否与投影/地形深度一致、旗帜移动是否与近处完全同步、FOV/宽高比变化下是否有轻微跳动，也未在真实双端网络里验证登录、重生、跨维度、退出重进、多人并发更新/拆塔/卸载区块。请在 r22 两端同时安装后，从超出普通实体追踪距离的位置观察静止、移动、姿态变换、透明 PNG、清图、拆塔和被山体遮挡等场景，并保留日志与截图以便定位；不要把自动测试或服务端启动冒烟当作已肉眼通过。
