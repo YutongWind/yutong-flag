@@ -15,7 +15,7 @@ import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-/** One of the three decorative pole pieces. Metallic, waterloggable, no block entity. */
+/** Decorative pole/base/finial piece. Waterloggable, without a block entity or flag-system lifecycle. */
 public class PoleBlock extends Block implements SimpleWaterloggedBlock {
     public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
     private final VoxelShape shape;
@@ -58,15 +58,6 @@ public class PoleBlock extends Block implements SimpleWaterloggedBlock {
             level.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
         }
         return super.updateShape(state, direction, neighborState, level, pos, neighborPos);
-    }
-
-    @Override
-    @SuppressWarnings("deprecation")
-    public void onRemove(BlockState state, net.minecraft.world.level.Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            com.yutong.flag.logic.FlagService.onComponentBroken(serverLevel, pos);
-        }
-        super.onRemove(state, level, pos, newState, isMoving);
     }
 
     @Override

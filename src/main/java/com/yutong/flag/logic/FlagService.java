@@ -9,6 +9,7 @@ import com.yutong.flag.item.FlagControlPanelItem;
 import com.yutong.flag.network.GallerySyncPacket;
 import com.yutong.flag.network.FlagStateSyncPacket;
 import com.yutong.flag.network.ModNetwork;
+import com.yutong.flag.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -52,38 +53,77 @@ public final class FlagService {
         return player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= limit * limit;
     }
 
+    /** Only the core itself and its own saved identity matter; neighbouring decorations are never consulted. */
     public static boolean isCoreStillValid(ServerLevel level, BlockPos pos, SpecialFlagBlockEntity pole) {
         FlagRecord record = pole.getRecord();
         return pole.isActivated() && record != null && record.dimension().equals(level.dimension())
-                && record.pole().equals(pos) && FlagStructure.isValid(level, pos);
+                && record.pole().equals(pos) && pole.getBlockPos().equals(pos)
+                && level.getBlockState(pos).is(ModBlocks.FLAG_POLE_SPECIAL.get());
     }
 
-    /** Validate and activate a newly built flag system. Caller consumes the star only on success. */
-    public static RequestResult activate(ServerLevel level, BlockPos pos, SpecialFlagBlockEntity pole) {
-        if (pole.isActivated()) { return RequestResult.OK; }
-        if (!FlagStructure.isValid(level, pos)) { debug("activation at {} rejected: incomplete structure", pos); return RequestResult.STRUCTURE_INVALID; }
+    /**
+     * Idempotently start or restore the system owned by one placed core. No star, structure,
+     * decoration or activation step is involved. A fresh core gets one identity and one visual.
+     */
+    public static RequestResult ensureCore(ServerLevel level, BlockPos pos, SpecialFlagBlockEntity pole) {
+        if (!pole.getBlockPos().equals(pos) || !level.getBlockState(pos).is(ModBlocks.FLAG_POLE_SPECIAL.get())) {
+            return RequestResult.WRONG_BLOCK;
+        }
+        FlagRecord existing = pole.getRecord();
+        if (existing != null) {
+            if (!existing.dimension().equals(level.dimension()) || !existing.pole().equals(pos)) {
+                invalidateCore(level, pole, "core record has a mismatched dimension or position");
+                return RequestResult.INVALID_PARAMS;
+            }
+            if (!restoreDirectoryEntry(level, pole, existing)) { return RequestResult.INVALID_PARAMS; }
+            FlagEntity entity = findBoundFlag(level, pos); // also removes any older duplicate bound entities
+            if (entity != null) { entity.applyAppearance(existing); }
+            FlagWorldViews.refreshAndBroadcast(level, pos);
+            return RequestResult.OK;
+        }
+
+        // This is a fresh core. Remove any stale index entry or orphaned visuals at the same position first.
         FlagDirectorySavedData dir = directory(level.getServer());
         FlagDirectorySavedData.Entry stale = dir.findAt(level.dimension(), pos);
         if (stale != null) {
             dir.remove(stale.id());
             FlagWorldViews.removed(level.getServer(), stale);
-            discardBoundFlags(level, pos);
         }
+        discardBoundFlags(level, pos);
         FlagDirectorySavedData.Entry entry = dir.create(level.dimension(), pos);
         FlagRecord record = new FlagRecord(entry.id(), entry.name(), level.dimension(), pos);
         record.setFacing(level.getBlockState(pos).getValue(SpecialFlagBlock.FACING));
         pole.setRecord(record);
         pole.setRedstoneRule(FlagRedstoneRule.NONE);
-        pole.setActivated(true);
-        FlagEntity entity = findBoundFlag(level, pos);
-        if (entity == null) {
-            entity = FlagEntityFactory.create(level, pos);
-            entity.applyAppearance(record);
-            level.addFreshEntity(entity);
-        } else { entity.applyAppearance(record); }
-        debug("activated {} as {}", pos, record.name());
+        FlagEntity entity = FlagEntityFactory.create(level, pos);
+        entity.applyAppearance(record);
+        level.addFreshEntity(entity);
+        debug("initialized core {} as {}", pos, record.name());
         notifyViewers(level, pos, null);
         return RequestResult.OK;
+    }
+
+    /** Reconnect a saved core record to its single routing identity. Only a corrupt/conflicting identity is rejected. */
+    private static boolean restoreDirectoryEntry(ServerLevel level, SpecialFlagBlockEntity pole, FlagRecord record) {
+        FlagDirectorySavedData dir = directory(level.getServer());
+        FlagDirectorySavedData.Entry entry = dir.findAt(level.dimension(), record.pole());
+        if (entry != null && entry.id().equals(record.id())) {
+            if (!entry.name().equals(record.name())) {
+                record.rename(entry.name());
+                pole.setRecord(record);
+            }
+            return true;
+        }
+        // The per-core copy is authoritative for appearance. Replace only an index entry for this exact location.
+        if (entry != null) {
+            dir.remove(entry.id());
+            FlagWorldViews.removed(level.getServer(), entry);
+        }
+        if (!dir.restore(record)) {
+            invalidateCore(level, pole, "could not restore a unique identity in directory");
+            return false;
+        }
+        return true;
     }
 
     /** Resolved control authority for one request. Remote panels are matched by UUID, never by a client-supplied name. */
@@ -353,9 +393,8 @@ public final class FlagService {
     }
 
     private static void syncEntity(ServerLevel level, FlagRecord record) {
-        for (Entity entity : level.getAllEntities()) {
-            if (entity instanceof FlagEntity flag && flag.isBoundTo(record.pole())) { flag.applyAppearance(record); }
-        }
+        FlagEntity flag = findBoundFlag(level, record.pole());
+        if (flag != null) { flag.applyAppearance(record); }
     }
 
     /** Persist a new redstone edge rule on the same core. */
@@ -423,11 +462,20 @@ public final class FlagService {
         return renameRecord(target.level(), target.pole(), target.record(), newName, player);
     }
 
+    /**
+     * Return the single visual bound to this core. Extra copies from an old save or interrupted
+     * placement are discarded immediately, so every client and every control action sees one flag.
+     */
     public static FlagEntity findBoundFlag(ServerLevel level, BlockPos pos) {
+        FlagEntity found = null;
+        List<FlagEntity> duplicates = new ArrayList<>();
         for (Entity entity : level.getAllEntities()) {
-            if (entity instanceof FlagEntity flag && flag.isBoundTo(pos)) { return flag; }
+            if (!(entity instanceof FlagEntity flag) || !flag.isBoundTo(pos)) { continue; }
+            if (found == null) { found = flag; } else { duplicates.add(flag); }
         }
-        return null;
+        // Defer removals until traversal is complete; entity storage may wrap the live map.
+        for (FlagEntity duplicate : duplicates) { duplicate.discard(); }
+        return found;
     }
 
     private static void discardBoundFlags(ServerLevel level, BlockPos pos) {
@@ -438,7 +486,7 @@ public final class FlagService {
         for (FlagEntity flag : bound) { flag.discard(); }
     }
 
-    /** Destructive invalidation: release name/UUID, remove every bound visual entity and reset the same core to inactive. */
+    /** Destructive invalidation: release name/UUID, remove every bound visual entity and clear corrupt core data. */
     public static void invalidateCore(ServerLevel level, SpecialFlagBlockEntity pole, String why) {
         BlockPos pos = pole.getBlockPos();
         FlagRecord record = pole.getRecord();
@@ -454,7 +502,7 @@ public final class FlagService {
             FlagWorldViews.removed(server, stale);
         }
         discardBoundFlags(level, pos);
-        pole.resetFlagData(true);
+        pole.resetFlagData();
         notifyViewers(level, pos, null);
     }
 
@@ -474,62 +522,20 @@ public final class FlagService {
             FlagWorldViews.removed(server, stale);
         }
         discardBoundFlags(level, pos);
-        pole.clearAfterRemoval();
+        pole.resetFlagData();
         notifyViewers(level, pos, null);
     }
 
-    /** Newly loaded core: validate its own saved record, and restore a missing index entry if necessary. */
+    /**
+     * A loaded active core keeps its saved identity/appearance even without any decorative parts.
+     * An old inactive core or a newly placed one receives its system immediately.
+     */
     public static void onCoreLoaded(ServerLevel level, SpecialFlagBlockEntity pole) {
-        FlagRecord record = pole.getRecord();
-        if (record == null) { return; }
-        if (!pole.isActivated() || !record.dimension().equals(level.dimension())
-                || !record.pole().equals(pole.getBlockPos()) || !FlagStructure.isValid(level, pole.getBlockPos())) {
-            if (pole.isActivated()) { invalidateCore(level, pole, "loaded record failed validation"); }
-            else { pole.resetFlagData(false); }
-            return;
-        }
-        FlagDirectorySavedData dir = directory(level.getServer());
-        FlagDirectorySavedData.Entry entry = dir.findAt(level.dimension(), record.pole());
-        if (entry != null && entry.id().equals(record.id())) {
-            if (!entry.name().equals(record.name())) {
-                record.rename(entry.name());
-                pole.setChanged();
-            }
-            FlagWorldViews.refreshAndBroadcast(level, pole.getBlockPos());
-            return;
-        }
-        // The per-core copy is authoritative for appearance. Replace only an index entry for this exact location.
-        if (entry != null) {
-            dir.remove(entry.id());
-            FlagWorldViews.removed(level.getServer(), entry);
-        }
-        if (!dir.restore(record)) { invalidateCore(level, pole, "could not restore unique identity in directory"); }
-        else { FlagWorldViews.refreshAndBroadcast(level, pole.getBlockPos()); }
+        RequestResult result = ensureCore(level, pole.getBlockPos(), pole);
+        if (result != RequestResult.OK) { debug("core at {} could not initialize: {}", pole.getBlockPos(), result); }
     }
 
-    /** Called by ordinary pole/base/top removal before their block entity is discarded. Resets the owning core in place. */
-    public static void onComponentBroken(ServerLevel level, BlockPos broken) {
-        List<FlagDirectorySavedData.Entry> affected = new ArrayList<>();
-        for (FlagDirectorySavedData.Entry entry : directory(level.getServer()).entries()) {
-            if (!entry.dimension().equals(level.dimension()) || entry.pole().getX() != broken.getX() || entry.pole().getZ() != broken.getZ()) { continue; }
-            int bottom = entry.pole().getY() - 1;
-            int cursor = entry.pole().getY() + 1;
-            while (level.getBlockState(new BlockPos(broken.getX(), cursor, broken.getZ())).is(com.yutong.flag.registry.ModBlocks.FLAG_POLE.get())) { cursor++; }
-            int top = cursor;
-            if (broken.getY() >= bottom && broken.getY() <= top) { affected.add(entry); }
-        }
-        for (FlagDirectorySavedData.Entry entry : affected) {
-            if (level.getBlockEntity(entry.pole()) instanceof SpecialFlagBlockEntity pole) {
-                invalidateCore(level, pole, "structural component broken at " + broken);
-            } else {
-                directory(level.getServer()).remove(entry.id());
-                FlagWorldViews.removed(level.getServer(), entry);
-                discardBoundFlags(level, entry.pole());
-            }
-        }
-    }
-
-    /** One-time r11 -> r12 migration. A destroyed or unactivated legacy system is not resurrected. */
+    /** One-time r11 migration. A surviving core is sufficient; removed decorations do not invalidate its legacy flag. */
     public static void migrateLegacy(MinecraftServer server) {
         FlagSavedData legacy = FlagSavedData.get(server);
         if (legacy.isMigrated()) { return; }
@@ -541,23 +547,14 @@ public final class FlagService {
                 ServerLevel level = server.getLevel(record.dimension());
                 if (level == null) { continue; }
                 level.getChunkAt(record.pole());
-                if (level.getBlockEntity(record.pole()) instanceof SpecialFlagBlockEntity pole && pole.isActivated()
-                        && FlagStructure.isValid(level, record.pole())) {
-                    FlagDirectorySavedData.Entry existing = dir.findAt(record.dimension(), record.pole());
-                    FlagRecord installed = pole.getRecord();
-                    if (existing != null && existing.id().equals(record.id())
-                            && (installed == null || installed.id().equals(record.id()))) {
-                        if (installed == null) { pole.setRecord(record); }
-                        FlagWorldViews.refreshAndBroadcast(level, record.pole());
-                        moved++;
-                    } else if (existing == null && installed == null && dir.restore(record)) {
-                        pole.setRecord(record);
-                        FlagWorldViews.refreshAndBroadcast(level, record.pole());
-                        moved++;
-                    } else if (existing == null || existing.id().equals(record.id())) {
-                        discardBoundFlags(level, record.pole());
-                    }
-                } else { discardBoundFlags(level, record.pole()); }
+                if (!(level.getBlockEntity(record.pole()) instanceof SpecialFlagBlockEntity pole)) { continue; }
+                FlagRecord installed = pole.getRecord();
+                if (installed != null && !installed.id().equals(record.id())) { continue; }
+                if (installed == null) {
+                    if (!record.dimension().equals(level.dimension()) || !record.pole().equals(pole.getBlockPos())) { continue; }
+                    pole.setRecord(record);
+                }
+                if (ensureCore(level, pole.getBlockPos(), pole) == RequestResult.OK) { moved++; }
             } catch (RuntimeException ex) {
                 LOGGER.warn("Could not migrate legacy flag {}", record.id(), ex);
             }
@@ -575,8 +572,8 @@ public final class FlagService {
             if (level == null || !level.hasChunkAt(entry.pole())) { continue; }
             if (level.getBlockEntity(entry.pole()) instanceof SpecialFlagBlockEntity pole) {
                 FlagRecord record = pole.getRecord();
-                if (!pole.isActivated() || record == null || !entry.id().equals(record.id()) || !isCoreStillValid(level, entry.pole(), pole)) {
-                    invalidateCore(level, pole, "loaded structure failed verification");
+                if (record == null || !entry.id().equals(record.id()) || !isCoreStillValid(level, entry.pole(), pole)) {
+                    invalidateCore(level, pole, "loaded core failed identity verification");
                 } else {
                     FlagWorldViews.refreshAndBroadcast(level, entry.pole());
                 }

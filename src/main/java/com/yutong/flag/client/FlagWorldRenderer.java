@@ -90,11 +90,15 @@ public final class FlagWorldRenderer {
         double farthestReach = 0.0D;
         for (FlagViewState state : states) {
             BlockPos pole = new BlockPos(state.poleX(), state.poleY(), state.poleZ());
-            boolean represented = false;
+            // Only the canonical tracked entity draws the near cloth. A stale
+            // non-owner must not suppress this pass while that owner is not tracked.
+            int trackedOwner = Integer.MAX_VALUE;
             for (FlagEntity flag : trackedEntities) {
-                if (flag.isBoundTo(pole)) { represented = true; break; }
+                if (flag.isAlive() && flag.isBoundTo(pole)) {
+                    trackedOwner = Math.min(trackedOwner, flag.getId());
+                }
             }
-            if (represented) { continue; }
+            if (trackedOwner != Integer.MAX_VALUE) { continue; }
             double renderY = renderY(state, now);
             placements.add(new Placement(state, renderY));
             farthestReach = Math.max(farthestReach, reachFromCamera(state, camera, renderY));

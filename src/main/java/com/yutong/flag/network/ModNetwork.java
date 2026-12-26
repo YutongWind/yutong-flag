@@ -23,8 +23,8 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // r22: global flag-view upserts/removals; protocol 10 is not compatible with r21 or earlier.
-    private static final String PROTOCOL = "10";
+    // r23: core-only lifecycle and world views; protocol 11 is not compatible with r22 or earlier.
+    private static final String PROTOCOL = "11";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;

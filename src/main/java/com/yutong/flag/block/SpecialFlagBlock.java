@@ -11,9 +11,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -41,8 +41,8 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * The only functional pole piece: activated with a nether star, carries a
- * block entity, spawns a bound flag and opens the read-only/control screen.
+ * The flag-system core. Placing this block immediately creates its saved system
+ * and visual flag; breaking it removes them. Base, shaft and finial are decorative.
  */
 public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterloggedBlock {
     public static final BooleanProperty ACTIVATED = BooleanProperty.create("activated");
@@ -60,7 +60,7 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
         oriented.put(Direction.WEST, rotateClockwise(rotateClockwise(rotateClockwise(shape))));
         this.shapes = Map.copyOf(oriented);
         this.registerDefaultState(this.stateDefinition.any()
-                .setValue(ACTIVATED, Boolean.FALSE)
+                .setValue(ACTIVATED, Boolean.TRUE)
                 .setValue(FACING, Direction.NORTH)
                 .setValue(WATERLOGGED, Boolean.FALSE));
     }
@@ -87,7 +87,8 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
     public BlockState getStateForPlacement(BlockPlaceContext context) {
         FluidState fluid = context.getLevel().getFluidState(context.getClickedPos());
         return this.defaultBlockState()
-                .setValue(ACTIVATED, Boolean.FALSE)
+                // Kept in the blockstate only for old resource/world compatibility. New cores are live on placement.
+                .setValue(ACTIVATED, Boolean.TRUE)
                 // The crank points towards the placer's right hand.
                 .setValue(FACING, context.getHorizontalDirection().getClockWise())
                 .setValue(WATERLOGGED, fluid.getType() == Fluids.WATER);
@@ -153,6 +154,9 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
                 || !(level.getBlockEntity(pos) instanceof SpecialFlagBlockEntity pole)) {
             return InteractionResult.PASS;
         }
+        // onLoad normally creates the system already. This idempotent call also covers a core whose
+        // initial placement hook was skipped by a world-editing tool.
+        FlagService.ensureCore(serverLevel, pos, pole);
         InteractionHand panelHand = player.getMainHandItem().getItem() instanceof com.yutong.flag.item.FlagControlPanelItem
                 ? InteractionHand.MAIN_HAND : player.getOffhandItem().getItem() instanceof com.yutong.flag.item.FlagControlPanelItem
                 ? InteractionHand.OFF_HAND : null;
@@ -161,31 +165,22 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
                 com.yutong.flag.item.FlagControlPanelItem.openPanel(serverPlayer, panelHand);
                 return InteractionResult.CONSUME;
             }
-            if (pole.isActivated() && pole.getRecord() != null) {
+            if (pole.isActivated() && pole.getRecord() != null
+                    && FlagService.isCoreStillValid(serverLevel, pos, pole)) {
                 boolean rebound = com.yutong.flag.item.FlagControlPanelItem.bindToCore(serverPlayer, panelHand, pole.getRecord());
                 return rebound ? InteractionResult.CONSUME : InteractionResult.FAIL;
             }
         }
-        ItemStack mainHand = player.getMainHandItem();
-        boolean holdingStar = mainHand.is(Items.NETHER_STAR);
-        if (!pole.isActivated()) {
-            if (holdingStar) {
-                if (!com.yutong.flag.logic.FlagStructure.isValid(serverLevel, pos)) {
-                    FlagService.debug("activation at {} rejected: base -> special -> pole(s) -> top must be contiguous", pos);
-                    return InteractionResult.CONSUME;
-                }
-                if (!player.getAbilities().instabuild) {
-                    mainHand.shrink(1);
-                }
-                FlagService.activate(serverLevel, pos, pole);
-                return InteractionResult.CONSUME;
-            }
-            // Not activated and not holding a star: at most a read-only GUI.
-            return this.tryOpenGui(serverPlayer, pos) ? InteractionResult.CONSUME : InteractionResult.PASS;
-        }
-        // Active poles never consume another star, spawn another flag, or silently
-        // replace a missing bound flag. The GUI reports the missing entity instead.
+        // No item is consumed. The core opens its own console; missing visuals are reported rather than duplicated.
         return this.tryOpenGui(serverPlayer, pos) ? InteractionResult.CONSUME : InteractionResult.PASS;
+    }
+
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (level instanceof ServerLevel server && server.getBlockEntity(pos) instanceof SpecialFlagBlockEntity core) {
+            FlagService.ensureCore(server, pos, core);
+        }
     }
 
     private boolean tryOpenGui(ServerPlayer player, BlockPos pos) {

@@ -22,16 +22,6 @@ class FlagConsoleSynchronizationTest {
     }
 
     @Test
-    void baseConsidersBottomInputWithoutLosingItsOtherFiveSides() {
-        assertEquals(15, FlagRedstoneSampling.basePower(0, 15));
-        assertEquals(13, FlagRedstoneSampling.basePower(13, 12));
-        assertEquals(9, FlagRedstoneSampling.basePower(9, 8));
-        assertEquals(0, FlagRedstoneSampling.basePower(0, 0));
-        assertEquals(15, FlagRedstoneSampling.basePower(99, 9));
-        assertEquals(0, FlagRedstoneSampling.basePower(-4, -2));
-    }
-
-    @Test
     void committedTransformUpdatesOnlyChangedFieldsAndPreservesOtherRawInput() {
         FlagTransform before = FlagTransform.IDENTITY;
         FlagTransform after = new FlagTransform(1.5F, 0.0F, 0.0F, 2.0F, 90.0F, 0.0F, 0.0F,

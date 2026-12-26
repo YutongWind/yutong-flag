@@ -2,8 +2,12 @@ package com.yutong.flag.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.yutong.flag.entity.FlagEntity;
+import com.yutong.flag.logic.FlagEntityIdentity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
 import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.FlagViewState;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -27,6 +31,10 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
     @Override
     public void render(FlagEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource buffers, int packedLight) {
+        BlockPos bound = entity.getBoundPos();
+        // One core has one cloth owner even if an old save still contains duplicate bound entities.
+        // The lowest entity id is canonical; the same rule is used on every render pass and shadow pass.
+        if (bound == null || !isCanonical(entity, bound)) { return; }
         double originY = entity.getPosition(partialTicks).y;
         double renderY = entity.getRenderY(partialTicks);
         FlagTransform transform = new FlagTransform(entity.getOffsetX(), entity.getOffsetY(), entity.getOffsetZ(),
@@ -46,6 +54,17 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
             poseStack.popPose();
         }
         if (drawn) { super.render(entity, entityYaw, partialTicks, poseStack, buffers, packedLight); }
+    }
+
+    private static boolean isCanonical(FlagEntity entity, BlockPos bound) {
+        if (!(entity.level() instanceof ClientLevel level)) { return false; }
+        java.util.List<Integer> aliveIds = new java.util.ArrayList<>();
+        for (Entity candidate : level.entitiesForRendering()) {
+            if (candidate.isAlive() && candidate instanceof FlagEntity flag && flag.isBoundTo(bound)) {
+                aliveIds.add(candidate.getId());
+            }
+        }
+        return FlagEntityIdentity.isCanonical(entity.getId(), aliveIds);
     }
 
     @Override
