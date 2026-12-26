@@ -8,14 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class FlagRenderDistanceTest {
     @Test
     void includesFlagsUpToAndOnTheDefaultRadiusAndRejectsThoseBeyond() {
-        assertTrue(FlagRenderDistance.isWithin(0, 0, 0, 32));
-        assertTrue(FlagRenderDistance.isWithin(32, 0, 0, 32));
-        assertTrue(FlagRenderDistance.isWithin(-32, 0, 0, 32));
-        assertTrue(FlagRenderDistance.isWithin(0, 32, 0, 32));
-        assertTrue(FlagRenderDistance.isWithin(0, 0, -32, 32));
-        assertFalse(FlagRenderDistance.isWithin(Math.nextUp(32.0D), 0, 0, 32));
-        assertFalse(FlagRenderDistance.isWithin(0, -32.01D, 0, 32));
-        assertFalse(FlagRenderDistance.isWithin(0, 0, 32.01D, 32));
+        assertTrue(FlagRenderDistance.isWithin(0, 0, 0, 72));
+        assertTrue(FlagRenderDistance.isWithin(72, 0, 0, 72));
+        assertTrue(FlagRenderDistance.isWithin(-72, 0, 0, 72));
+        assertTrue(FlagRenderDistance.isWithin(0, 72, 0, 72));
+        assertTrue(FlagRenderDistance.isWithin(0, 0, -72, 72));
+        assertFalse(FlagRenderDistance.isWithin(Math.nextUp(72.0D), 0, 0, 72));
+        assertFalse(FlagRenderDistance.isWithin(0, -72.01D, 0, 72));
+        assertFalse(FlagRenderDistance.isWithin(0, 0, 72.01D, 72));
     }
 
     @Test
