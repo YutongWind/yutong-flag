@@ -3,6 +3,7 @@ package com.yutong.flag.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.yutong.flag.logic.FlagAction;
 import com.yutong.flag.logic.ControlTarget;
+import com.yutong.flag.logic.FlagConsoleInputs;
 import com.yutong.flag.logic.FlagRedstoneAction;
 import com.yutong.flag.logic.FlagRedstoneRule;
 import com.yutong.flag.logic.FlagGuiDraft;
@@ -64,12 +65,14 @@ public class FlagControlScreen extends Screen {
     private static final long LOCAL_UPLOAD_LIMIT = 64L * 1024L * 1024L;
     /** UI drafts and the latest gallery stay client-side only; a logout/session change clears both. */
     private static final Map<String, FlagGuiDraft> DRAFTS = new HashMap<>();
+    /** Last successful authorized server view per physical core, shared by core/panel consoles. */
+    private static final Map<String, FlagSnapshot> AUTHORITATIVE = new HashMap<>();
     private static List<String> GALLERY_IDS = List.of();
 
     private final ControlTarget target;
     private final boolean bound;
     private final int panelHand;
-    private final FlagGuiDraft draft;
+    private FlagGuiDraft draft;
     private FlagSnapshot snapshot;
     private RequestResult lastResult;
     private EditBox distanceBox;
@@ -138,23 +141,66 @@ public class FlagControlScreen extends Screen {
         this.bound = bound;
         this.panelHand = panelHand;
         this.lastResult = snapshot.reason();
+        acceptAuthoritative(target, snapshot);
         String key = sessionKey(target);
-        FlagGuiDraft existing = DRAFTS.get(key);
-        if (existing == null) {
-            existing = new FlagGuiDraft(snapshot.transform(), snapshot.redstoneRule());
-            existing.updateGallery(GALLERY_IDS);
-            DRAFTS.put(key, existing);
-        }
-        this.draft = existing;
+        this.draft = DRAFTS.computeIfAbsent(key, ignored -> newDraft(snapshot));
     }
 
     private static String sessionKey(ControlTarget target) {
         return target.dimension() + "|" + target.pos().asLong() + "|" + (target.remote() ? "remote" : "core");
     }
 
+    private static String authorityKey(ControlTarget target) {
+        return target.dimension() + "|" + target.pos().asLong();
+    }
+
+    private static FlagGuiDraft newDraft(FlagSnapshot view) {
+        FlagGuiDraft fresh = new FlagGuiDraft(view.transform(), view.redstoneRule());
+        fresh.adoptCommittedInputs(FlagConsoleInputs.DEFAULT, view.consoleInputs());
+        fresh.updateGallery(GALLERY_IDS);
+        if (!view.imageId().isEmpty()) { fresh.adoptCommittedImage(view.imageId()); }
+        return fresh;
+    }
+
+    private static boolean adoptCommitted(FlagGuiDraft draft, FlagSnapshot previous, FlagSnapshot current) {
+        boolean changed = draft.adoptCommittedTransform(previous.transform(), current.transform());
+        changed |= draft.adoptCommittedRedstone(previous.redstoneRule(), current.redstoneRule());
+        changed |= draft.adoptCommittedInputs(previous.consoleInputs(), current.consoleInputs());
+        if (!previous.imageId().equals(current.imageId())) { changed |= draft.adoptCommittedImage(current.imageId()); }
+        return changed;
+    }
+
+    /**
+     * Fold a committed server change into both core/panel drafts, touching only fields
+     * which changed in this transition. A different flag UUID means a new system at
+     * the same address: old drafts must not leak into the replacement core.
+     */
+    private static boolean acceptAuthoritative(ControlTarget target, FlagSnapshot fresh) {
+        if (target == null || !target.isBound() || fresh == null || !fresh.allowed()) { return false; }
+        String key = authorityKey(target);
+        FlagSnapshot previous = AUTHORITATIVE.put(key, fresh);
+        boolean changed = false;
+        if (previous == null || !previous.flagId().equals(fresh.flagId())) {
+            for (boolean remote : new boolean[] {false, true}) {
+                String draftKey = key + "|" + (remote ? "remote" : "core");
+                if (DRAFTS.containsKey(draftKey)) {
+                    DRAFTS.put(draftKey, newDraft(fresh));
+                    changed = true;
+                }
+            }
+            return changed;
+        }
+        for (boolean remote : new boolean[] {false, true}) {
+            FlagGuiDraft draft = DRAFTS.get(key + "|" + (remote ? "remote" : "core"));
+            if (draft != null) { changed |= adoptCommitted(draft, previous, fresh); }
+        }
+        return changed;
+    }
+
     /** Called by the client session event on logout so no values leak into another world/session. */
     public static void clearSessionState() {
         DRAFTS.clear();
+        AUTHORITATIVE.clear();
         GALLERY_IDS = List.of();
     }
 
@@ -164,6 +210,7 @@ public class FlagControlScreen extends Screen {
 
     /** Called from the client packet handler on the render thread. */
     public void applyServerSync(FlagSnapshot newSnapshot, RequestResult newResult, UUID uploadId) {
+        boolean changed = newResult == RequestResult.OK && acceptAuthoritative(this.target, newSnapshot);
         this.snapshot = newSnapshot;
         this.lastResult = newResult;
         // Only the reply to this exact upload finishes it. Refresh/motion/style replies
@@ -178,7 +225,27 @@ public class FlagControlScreen extends Screen {
             }
             this.pendingUpload = null;
         }
-        this.updateControls();
+        FlagGuiDraft current = DRAFTS.get(sessionKey(this.target));
+        if (current != null && current != this.draft) {
+            this.draft = current;
+            changed = true;
+        }
+        if (changed) { this.rebuildWidgets(); } else { this.updateControls(); }
+    }
+
+    /** Replies update drafts even if the actor closed this menu before the packet arrived. */
+    public static void receiveStateSync(ControlTarget target, FlagSnapshot snapshot, RequestResult result, UUID uploadId) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof FlagControlScreen screen && screen.matches(target)) {
+            screen.applyServerSync(snapshot, result, uploadId);
+            return;
+        }
+        boolean changed = result == RequestResult.OK && acceptAuthoritative(target, snapshot);
+        if (changed && minecraft.screen instanceof FlagControlScreen other) {
+            FlagGuiDraft shared = DRAFTS.get(sessionKey(other.target));
+            if (shared != null) { other.draft = shared; }
+            other.rebuildWidgets();
+        }
     }
 
     public void applyPanelBindResult(RequestResult result) {
@@ -210,7 +277,7 @@ public class FlagControlScreen extends Screen {
 
     public void applyGallery(List<String> ids) {
         GALLERY_IDS = List.copyOf(ids);
-        this.draft.updateGallery(GALLERY_IDS);
+        for (FlagGuiDraft draft : DRAFTS.values()) { draft.updateGallery(GALLERY_IDS); }
         this.updateControls();
     }
 

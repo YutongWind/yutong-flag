@@ -1,9 +1,11 @@
 package com.yutong.flag.block;
 
 import com.yutong.flag.logic.FlagRecord;
+import com.yutong.flag.logic.FlagConsoleInputs;
 import com.yutong.flag.logic.FlagRedstoneAction;
 import com.yutong.flag.logic.FlagRedstoneRule;
 import com.yutong.flag.logic.FlagRedstoneNbt;
+import com.yutong.flag.logic.FlagRedstoneSampling;
 import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
@@ -24,6 +26,7 @@ public class SpecialFlagBlockEntity extends BlockEntity {
     private boolean activated;
     @Nullable private FlagRecord record;
     private FlagRedstoneRule rule = FlagRedstoneRule.NONE;
+    private FlagConsoleInputs motionInputs = FlagConsoleInputs.DEFAULT;
     private boolean powerInitialized;
     private int lastPower;
 
@@ -36,6 +39,16 @@ public class SpecialFlagBlockEntity extends BlockEntity {
     public boolean isActivated() { return this.activated; }
     @Nullable public FlagRecord getRecord() { return this.record; }
     public FlagRedstoneRule getRedstoneRule() { return this.rule; }
+    public FlagConsoleInputs getMotionInputs() { return this.motionInputs; }
+
+    /** Remember the inputs only after a manual move was accepted by the flag entity. */
+    public void setMotionInputs(double distance, double duration, boolean up) {
+        FlagConsoleInputs value = new FlagConsoleInputs(distance, duration, up);
+        if (!value.equals(this.motionInputs)) {
+            this.motionInputs = value;
+            this.setChanged();
+        }
+    }
 
     public void setRecord(@Nullable FlagRecord value) {
         this.record = value;
@@ -66,6 +79,7 @@ public class SpecialFlagBlockEntity extends BlockEntity {
     public void resetFlagData(boolean deactivate) {
         this.record = null;
         this.rule = FlagRedstoneRule.NONE;
+        this.motionInputs = FlagConsoleInputs.DEFAULT;
         this.powerInitialized = false;
         this.lastPower = 0;
         if (deactivate) { this.setActivated(false); } else { this.setChanged(); }
@@ -74,6 +88,7 @@ public class SpecialFlagBlockEntity extends BlockEntity {
     public void clearAfterRemoval() {
         this.record = null;
         this.rule = FlagRedstoneRule.NONE;
+        this.motionInputs = FlagConsoleInputs.DEFAULT;
         this.activated = false;
     }
 
@@ -95,7 +110,12 @@ public class SpecialFlagBlockEntity extends BlockEntity {
         int x = core.getX();
         int z = core.getZ();
         int y = core.getY() - 1;
-        maximum = Math.max(maximum, cellPower(level, new BlockPos(x, y, z)));
+        // The underside of the base is a dedicated input. Probe it upwards so wire
+        // directly beneath the base reports its power instead of its DOWN output (zero).
+        BlockPos base = new BlockPos(x, y, z);
+        int belowPower = Math.max(level.getSignal(base.below(), Direction.UP),
+                level.getDirectSignal(base.below(), Direction.UP));
+        maximum = Math.max(maximum, FlagRedstoneSampling.basePower(cellPower(level, base), belowPower));
         maximum = Math.max(maximum, cellPower(level, core));
         y = core.getY() + 1;
         while (level.getBlockState(new BlockPos(x, y, z)).is(com.yutong.flag.registry.ModBlocks.FLAG_POLE.get())) {
@@ -150,6 +170,11 @@ public class SpecialFlagBlockEntity extends BlockEntity {
         tag.putBoolean("activated", this.activated);
         if (this.record != null) { tag.put("FlagSystem", this.record.save()); }
         if (!FlagRedstoneRule.NONE.equals(this.rule)) { tag.put("RedstoneRule", FlagRedstoneNbt.save(this.rule)); }
+        CompoundTag inputs = new CompoundTag();
+        inputs.putDouble("distance", this.motionInputs.distance());
+        inputs.putDouble("duration", this.motionInputs.duration());
+        inputs.putBoolean("up", this.motionInputs.up());
+        tag.put("MotionInputs", inputs);
     }
 
     @Override
@@ -160,6 +185,11 @@ public class SpecialFlagBlockEntity extends BlockEntity {
                 ? FlagRecord.load(tag.getCompound("FlagSystem")) : null;
         this.rule = tag.contains("RedstoneRule", net.minecraft.nbt.Tag.TAG_COMPOUND)
                 ? FlagRedstoneNbt.load(tag.getCompound("RedstoneRule")) : FlagRedstoneRule.NONE;
+        this.motionInputs = FlagConsoleInputs.DEFAULT;
+        if (tag.contains("MotionInputs", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            CompoundTag inputs = tag.getCompound("MotionInputs");
+            this.motionInputs = new FlagConsoleInputs(inputs.getDouble("distance"), inputs.getDouble("duration"), inputs.getBoolean("up"));
+        }
         this.powerInitialized = false;
     }
 

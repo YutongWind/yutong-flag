@@ -7,6 +7,7 @@ import com.yutong.flag.entity.FlagEntity;
 import com.yutong.flag.entity.FlagEntityFactory;
 import com.yutong.flag.item.FlagControlPanelItem;
 import com.yutong.flag.network.GallerySyncPacket;
+import com.yutong.flag.network.FlagStateSyncPacket;
 import com.yutong.flag.network.ModNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -80,6 +81,7 @@ public final class FlagService {
             level.addFreshEntity(entity);
         } else { entity.applyAppearance(record); }
         debug("activated {} as {}", pos, record.name());
+        notifyViewers(level, pos, null);
         return RequestResult.OK;
     }
 
@@ -131,7 +133,12 @@ public final class FlagService {
         Access access = authorize(player, target);
         if (access.result() != RequestResult.OK) { return access.result(); }
         if (action == FlagAction.REQUEST_STATE) { return RequestResult.OK; }
-        return applyMotion(access.level(), access.record(), action, distance, time);
+        RequestResult result = applyMotion(access.level(), access.record(), action, distance, time);
+        if (result == RequestResult.OK) {
+            if (action.isMove()) { access.pole().setMotionInputs(distance, time, action == FlagAction.MOVE_UP); }
+            notifyViewers(access.level(), target.pos(), player);
+        }
+        return result;
     }
 
     /** Command crosshair wrapper; commands retain their OP checks through executeNamed. */
@@ -158,11 +165,14 @@ public final class FlagService {
         if (record == null || !pole.isActivated()) { return; }
         FlagEntity entity = findBoundFlag(level, record.pole());
         if (entity == null) { return; }
-        if (action == FlagRedstoneAction.STOP) { entity.stopMove(); return; }
+        if (action == FlagRedstoneAction.STOP) { entity.stopMove(); notifyViewers(level, record.pole(), null); return; }
         if (!action.needsPlan()) { return; }
         Optional<FlagMotion.MovePlan> plan = FlagMotion.planMove(action == FlagRedstoneAction.MOVE_UP, entity.getY(), edge.distance(), edge.duration(),
                 FlagConfig.maxMoveDistance(), FlagConfig.minMoveTime(), FlagConfig.maxMoveTime());
-        plan.ifPresent(entity::startMove);
+        if (plan.isPresent()) {
+            entity.startMove(plan.get());
+            notifyViewers(level, record.pole(), null);
+        }
     }
 
     /** Named control bypasses proximity only; OP permission and chunk loading still apply. */
@@ -172,7 +182,12 @@ public final class FlagService {
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
         Access target = resolve(player.server, name);
         if (target.result() != RequestResult.OK) { return target.result(); }
-        return applyMotion(target.level(), target.record(), action, distance, time);
+        RequestResult result = applyMotion(target.level(), target.record(), action, distance, time);
+        if (result == RequestResult.OK) {
+            if (action.isMove()) { target.pole().setMotionInputs(distance, time, action == FlagAction.MOVE_UP); }
+            notifyViewers(target.level(), target.record().pole(), player);
+        }
+        return result;
     }
 
     private static Access resolve(MinecraftServer server, String name) {
@@ -209,6 +224,7 @@ public final class FlagService {
                 FlagTransform.normalizeAngle(pitch, limit), FlagTransform.normalizeAngle(roll, limit), waveAmplitude, symmetry));
         access.pole().setRecord(record);
         syncEntity(access.level(), record);
+        notifyViewers(access.level(), target.pos(), player);
         return RequestResult.OK;
     }
 
@@ -242,6 +258,7 @@ public final class FlagService {
                 FlagTransform.normalizeAngle(pitch, limit), FlagTransform.normalizeAngle(roll, limit), chosenAmplitude, chosen));
         target.pole().setRecord(record);
         syncEntity(target.level(), record);
+        notifyViewers(target.level(), record.pole(), player);
         return RequestResult.OK;
     }
 
@@ -255,6 +272,7 @@ public final class FlagService {
         record.setTransform(record.transform().withSymmetry(symmetry));
         target.pole().setRecord(record);
         syncEntity(target.level(), record);
+        notifyViewers(target.level(), record.pole(), player);
         return RequestResult.OK;
     }
 
@@ -270,6 +288,7 @@ public final class FlagService {
         record.setTransform(record.transform().withWaveAmplitude(waveAmplitude));
         target.pole().setRecord(record);
         syncEntity(target.level(), record);
+        notifyViewers(target.level(), record.pole(), player);
         return RequestResult.OK;
     }
 
@@ -283,6 +302,7 @@ public final class FlagService {
         target.record().setImageId(imageId);
         target.pole().setRecord(target.record());
         syncEntity(target.level(), target.record());
+        notifyViewers(target.level(), target.record().pole(), player);
         return RequestResult.OK;
     }
 
@@ -297,6 +317,7 @@ public final class FlagService {
         access.record().setImageId(imageId);
         access.pole().setRecord(access.record());
         syncEntity(access.level(), access.record());
+        notifyViewers(access.level(), target.pos(), player);
         return RequestResult.OK;
     }
 
@@ -312,6 +333,7 @@ public final class FlagService {
         access.record().setImageId(imageId);
         access.pole().setRecord(access.record());
         syncEntity(access.level(), access.record());
+        notifyViewers(access.level(), pos, player);
         return RequestResult.OK;
     }
 
@@ -331,10 +353,11 @@ public final class FlagService {
         Access access = authorize(player, target);
         if (access.result() != RequestResult.OK) { return access.result(); }
         access.pole().setRedstoneRule(rule);
+        notifyViewers(access.level(), target.pos(), player);
         return RequestResult.OK;
     }
 
-    private static RequestResult renameRecord(ServerLevel level, SpecialFlagBlockEntity pole, FlagRecord record, String newName) {
+    private static RequestResult renameRecord(ServerLevel level, SpecialFlagBlockEntity pole, FlagRecord record, String newName, ServerPlayer actor) {
         RequestResult result = directory(level.getServer()).rename(record.id(), newName);
         if (result != RequestResult.OK) { return result; }
         record.rename(newName);
@@ -354,6 +377,7 @@ public final class FlagService {
                 holder.inventoryMenu.broadcastChanges();
             }
         }
+        notifyViewers(level, pole.getBlockPos(), actor);
         return RequestResult.OK;
     }
 
@@ -363,7 +387,7 @@ public final class FlagService {
         if (!rate(player, "console rename " + target.pos())) { return RequestResult.RATE_LIMITED; }
         Access access = authorize(player, target);
         if (access.result() != RequestResult.OK) { return access.result(); }
-        return renameRecord(access.level(), access.pole(), access.record(), newName);
+        return renameRecord(access.level(), access.pole(), access.record(), newName, player);
     }
 
     public static RequestResult renameLocal(ServerPlayer player, BlockPos pos, String newName) {
@@ -372,7 +396,7 @@ public final class FlagService {
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
         if (!withinInteractionRange(player, pos)) { return RequestResult.TOO_FAR; }
         Access access = authorize(player, ControlTarget.core(player.serverLevel().dimension(), pos));
-        return access.result() == RequestResult.OK ? renameRecord(access.level(), access.pole(), access.record(), newName) : access.result();
+        return access.result() == RequestResult.OK ? renameRecord(access.level(), access.pole(), access.record(), newName, player) : access.result();
     }
 
     public static RequestResult renameNamed(ServerPlayer player, String oldName, String newName) {
@@ -381,7 +405,7 @@ public final class FlagService {
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
         Access target = resolve(player.server, oldName);
         if (target.result() != RequestResult.OK) { return target.result(); }
-        return renameRecord(target.level(), target.pole(), target.record(), newName);
+        return renameRecord(target.level(), target.pole(), target.record(), newName, player);
     }
 
     public static FlagEntity findBoundFlag(ServerLevel level, BlockPos pos) {
@@ -409,6 +433,7 @@ public final class FlagService {
         }
         discardBoundFlags(level, pos);
         pole.resetFlagData(true);
+        notifyViewers(level, pos, null);
     }
 
     /** The special core itself is being removed. The block entity will be discarded by vanilla after this hook. */
@@ -421,6 +446,7 @@ public final class FlagService {
         }
         discardBoundFlags(level, pos);
         pole.clearAfterRemoval();
+        notifyViewers(level, pos, null);
     }
 
     /** Newly loaded core: validate its own saved record, and restore a missing index entry if necessary. */
@@ -527,7 +553,27 @@ public final class FlagService {
         BlockPos at = pos == null ? BlockPos.ZERO : pos;
         double defaultY = at.getY() + 2.0D;
         return new FlagSnapshot(at, false, false, defaultY, defaultY, false, defaultY, false, reason,
-                "", "", 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, FlagSymmetry.NONE, 1.0F, canUpload, FlagRedstoneRule.NONE);
+                "", "", 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, FlagSymmetry.NONE, 1.0F, canUpload, FlagRedstoneRule.NONE,
+                FlagConsoleInputs.DEFAULT, new UUID(0L, 0L));
+    }
+
+    /**
+     * Refresh every open console, not only the actor. Both addressing modes are sent;
+     * the client accepts whichever matches its open screen. Unauthorized viewers only
+     * receive a denied/blank view, so this never discloses a remote core's data.
+     */
+    private static void notifyViewers(ServerLevel level, BlockPos location, ServerPlayer actor) {
+        MinecraftServer server = level.getServer();
+        if (server == null) { return; }
+        BlockPos pos = location.immutable();
+        UUID actorId = actor == null ? null : actor.getUUID();
+        for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
+            if (!validPlayer(viewer) || viewer.getUUID().equals(actorId)) { continue; }
+            for (ControlTarget target : List.of(ControlTarget.core(level.dimension(), pos), ControlTarget.panel(level.dimension(), pos))) {
+                FlagSnapshot view = snapshot(viewer, target);
+                ModNetwork.sendSync(viewer, new FlagStateSyncPacket(target, view, view.reason(), null));
+            }
+        }
     }
 
     public static FlagSnapshot snapshot(ServerPlayer player, BlockPos pos) {
@@ -550,7 +596,8 @@ public final class FlagService {
                 entity == null ? defaultY : entity.getTargetY(), entity != null && entity.isMoving(), defaultY,
                 allowed, reason, record == null ? "" : record.name(), record == null ? "" : record.imageId(),
                 t.offsetX(), t.offsetY(), t.offsetZ(), t.scale(), t.yaw(), t.pitch(), t.roll(), t.symmetry(), t.waveAmplitude(), permitted(player),
-                pole == null || pole.getRedstoneRule() == null ? FlagRedstoneRule.NONE : pole.getRedstoneRule());
+                pole == null || pole.getRedstoneRule() == null ? FlagRedstoneRule.NONE : pole.getRedstoneRule(),
+                pole == null ? FlagConsoleInputs.DEFAULT : pole.getMotionInputs(), record == null ? new UUID(0L, 0L) : record.id());
     }
 
     public static RequestResult bindPanelByName(ServerPlayer player, int handOrdinal, String name) {

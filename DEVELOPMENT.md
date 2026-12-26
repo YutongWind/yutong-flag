@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前发行版本：**0.1.0-r13**（修复 r12 控制盘材质、交互绑定与红石采样，新增主界面原地改名；保留每核心独立 NBT、四档吸附滑块和个人使用许可）。运行说明与用户操作见 [README.md](README.md)，可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r13 的变更与验证记录见本文件末尾。r13 网络协议 **7**；r12 的核心 NBT、目录与配置格式沿用。
+当前发行版本：**0.1.0-r14**（核心与控制盘已提交数据双向同步，新增底座正下方红石输入检测）。运行说明与用户操作见 [README.md](README.md)，可直接用于发布页的介绍稿见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r04 的构建记录及 r05～r14 的变更与验证记录见本文件末尾。r14 网络协议 **8**；保留每核心独立 NBT、四档吸附滑块、个人使用许可、控制盘绑定与核心原地改名。
 
 ## r04 需求对照
 
@@ -31,6 +31,7 @@
 - `block/SpecialFlagBlockEntity`、`logic/FlagDirectorySavedData`、`FlagRecord`、`FlagService`：r12 起每个核心 BE 的 `FlagSystem` 保存自己的 `FlagRecord`（UUID、名称、维度/位置、朝向、运动、图片、姿态、对称、幅度），`RedstoneRule` 保存该核心的两沿规则；`FlagDirectorySavedData` 仅保存 UUID/名称/维度/核心坐标的路由索引，供全局名称唯一性、按名指令与远程盘寻址，不存图片、外观或红石动作。`FlagSavedData` 只保留作 r11 旧档的启动迁移源；核心 BE 是运行时旗帜数据权威。`FlagNameTable` 管理名称占用与单调自动编号；客户端从不直接改 BE 字段。
 - r13：`FlagControlPanelItem` 覆盖 `useOn` 处理已激活塔体任意部件的 Shift+右键绑定，普通右键经 `use` 打开共享控制界面；`findCore` 只沿连续塔体定位，点击无关方块不会绑定。物品模型改回标准 `parent: minecraft:item/generated` 与 `textures.layer0` 指向实际 PNG；配方注册名和贴图字节未变。`FlagRedstoneRule.triggeredEdge` 集中零交叉判定，`SpecialFlagBlockEntity.serverTick` 只在 inactive/无记录时重置基线、激活后首 tick 仅采样，后续由 `cellPower` 对每格塔体的六向相邻位置分别查询普通/直接红石信号。
 - `FlagControlScreen` 主界面名称旁新增改名编辑态；`FlagRenamePacket` / `FlagRenameResultPacket` 与 `FlagService.renameByTarget` 仅改目标系统的目录名和核心记录，沿用 `FlagNameTable` 校验和 UUID；成功后向持有同一 UUID 控制盘的在线玩家刷新提示名，失败保留用户输入。该入口不需要 OP，但要求核心有效且目标交互已授权；命令入口保持 OP。
+- r14：`logic/FlagConsoleInputs` 保存上次成功提交的移动距离、时长和方向（默认 `5`、`10`、向上），作为核心 NBT 的 `MotionInputs` 持久化；`FlagRedstoneSampling.basePower` 把底座下方的向上输入并入塔体聚合。`FlagGuiDraft` 的 `adoptCommitted*` 只采纳权威值实际改动的字段，保留无关草稿；`FlagControlScreen` 以目标 UUID 为权威键、核心/远程 target 为草稿键，客户端收包回调 `receiveStateSync` 更新打开的屏幕或后台草稿；`FlagService.notifyViewers` 在成功提交和系统状态变化后推送最新快照。
 - `logic/FlagConfig`、`config/yutong_flag/config.toml`：配置与库同根。运行时生成的配置在开发目录 `run/config/yutong_flag/`。
 
 ## 状态与同步约定
@@ -47,6 +48,7 @@
 - r11：草稿的幅度从自由文本改为固定档位索引（`0..3`），四档数值为 `0.0 / 0.5 / 1.0 / 2.0`，对应 `still / breeze / standard / strong`；将指针由左至右统一映射到 `0..3`，边界夹取、相邻档中点归较强档（如 `0.25→微风`、`0.75→标准`、`1.5→强风`），使四档可预测。旧版保存或命令输入的任意合法幅度只按最近档位显示，不自动提交改写；指针按下、拖动或滑条档位变化后草稿才变化，点击“只应用飘扬幅度”才向服务端提交 `2.0` 等档位值。网络协议仍 `5`，不动 `FlagRecord` 的浮点幅度字段。新发行名称用于 `itemGroup.yutong_flag`、GUI 标题、`META-INF/mods.toml` 与发布文档；机器标识继续为 `yutong_flag`，资源目录和现有命令不变。
 - r12：协议升为 `6`。GUI/命令数据包用 `ControlTarget(ResourceLocation dimension, BlockPos pos, boolean remote)` 区分本地核心与远程盘；远程授权解析到目标维度，但须玩家手持的控制盘 NBT UUID 与当前位置系统的 UUID 匹配，不另查玩家到目标的距离；本地核心仍要求同维度且在 `maxInteractDistance` 内。`FlagSnapshot` 尾部追加 `canUpload`（服务端按上传 OP 等级计算）与 `redstoneRule`，仍保持 r11 已有前缀字段。名称/身份在目录与核心 BE 之间核对：加载有效核心时以目录已有名称校正 BE，核心 NBT 仍有效但目录缺少其条目时可从 BE 恢复路由；陈旧目录/核心 id 不一致不会被当成同一系统。普通 GUI 操作放开 OP，但新图片上传、命令和本机图库导入保留 OP 校验。
 - r13：协议升为 `7`。`OpenControlGuiPacket` 的面板手部字段改按与服务端写入一致的 signed byte 读取（`-1` 表示本地核心、`0/1` 主手/副手），修正远程界面错开面板模式导致底部名称框与绑定功能异常的问题。新增 `FlagRenamePacket(target,newName)` C2S、`FlagRenameResultPacket(target,result,currentName)` S2C；改名回执随后仍有权威状态同步。其余 r12 包结构及图片 `transferId` 关联不变。
+- r14：协议升为 `8`。`FlagSnapshot` 在规则后追加本次成功提交的移动输入（`consoleInputs`）和系统记录 UUID（`flagId`），客户端以 UUID 判断是否同一系统、仅更新服务端已提交的字段。`SpecialFlagBlockEntity` 将同样的移动输入写入 `MotionInputs`，旧 r13 核心缺失时回退默认值。成功移动、改名、动画/规则/图片应用、重置、红石触发与核心失效均向其他在线查看者发送定向状态同步；操作者仍收到原操作的请求回执，上传仍只由匹配的 `uploadId` 结束本地进度。未提交草稿不离开客户端，不因同步发包而写入核心 NBT。
 
 ## 配置、资源与安全边界
 
@@ -87,6 +89,8 @@
 | r12 `runServer` | 最终版经 `mc_gradle runServer --no-daemon --console=plain -PsmokeTicks=100` **BUILD SUCCESSFUL in 32s**，Done (3.034s)，100 tick 后停服并保存三个维度，无模组异常；仅是专用服务端加载/停服冒烟，不等同真实红石或客户端验收 |
 | r13 `logicTest` / `build` | 首次工具冒烟停在 daemon 启动，终止本次卡住进程；显式 JDK17 离线 `logicTest` 57/57，随后 `build` **BUILD SUCCESSFUL in 10s**，10 tasks（5 executed、5 up-to-date），57/57，成品 211,421 字节 / 137 条目，详见末尾 r13 记录 |
 | r13 `runServer` | 首次普通连接启动停滞，终止本次进程后离线单 worker 成功，**BUILD SUCCESSFUL in 30s**，Done (2.615s)，100 tick 后停服并保存三个维度，无模组异常；无玩家自动验收，不等同真实红石或客户端实测 |
+| r14 `logicTest` / `build` | 离线单 worker 构建退出码 0，**63 tests found / 63 successful / 0 failed**，BUILD SUCCESSFUL in 13s；成品 217,205 字节 / 139 条目，详见末尾 r14 记录 |
+| r14 `runServer` | 最终版离线单 worker 冒烟退出码 0，**BUILD SUCCESSFUL in 33s**，Done (2.389s)，100 tick 后停服并保存三个维度，无模组异常；无真实玩家或红石布置，详见末尾 r14 记录 |
 
 以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
@@ -103,9 +107,11 @@
 - r11 的滑块实际鼠标拖动/松手吸附/滚动与键盘操作、四档标签与当前档位读数在真实分辨率及 GUI Scale 下是否重叠、中文/英文创造页签和内容摘要里作者/许可的可见呈现、个人使用许可的展示与发布页呈现未由本代理实机验收。滑块类与档位纯逻辑已编译并有 53 项自动测试覆盖，但不能据此声称用户已在实际游戏里拖动验收。
 - **r12 需要真实客户端/世界验收**：控制盘图标与名称、面板底部名称框/绑定按钮、主界面新增红石入口、红石规则页两行动作/四个数字框/结果文字在不同 GUI Scale 或中英文下的排布，均未由本代理实机肉眼确认。边沿触发纯逻辑及离线构建已验证，但**未在真实 Forge 世界摆塔接红石比较器/拉杆/红石块、逐 tick 验证所有供电面、跨维度远程盘、手持绑定、拆塔重置、NBT 重启恢复或 r11 旧世界迁移**；这些路径只做源码审阅和编译。服务端冒烟没有玩家连接或自动布置测试塔，不应当作端到端功能已实测。测试世界请备份，分别验证上升沿、持续通电、下降沿、中间电平、停止、拆塔后新核心和重启。
 - **r13 验收边界**：用户报告 r12 的紫黑材质、无法绑定/填名和红石不触发；r13 针对根因修改并通过纯规则回归、完整编译、成品资源/字节码核对与专用服务端冒烟。**未在本环境用真实用户 r12 世界或真实客户端复测三个故障的修复效果，也未实机点击改名按钮检查中英文/不同 GUI Scale 的排布**。仍须用真实世界确认物品图标、普通右键开界面、Shift+右键任意塔段、底部名称框输入/提交/留空解绑、跨维度远程操作、改名/占用重试，以及底座/核心/杆/顶饰各供电源的升降沿。离线服务端没有玩家连接或测试塔，不能宣称上述交互已经实机通过。
+- **r14 验收边界**：用户确认 r13 的材质、绑定/填名与红石已可用，新反馈是控制盘与核心 GUI 所填信息要对应并互相更新、底座正下方接红石无反应。r14 的权威数据采纳、未提交草稿保留及下方输入聚合仅做纯逻辑测试；输入方向对照本地 Mojmap `RedStoneWireBlock.getSignal` 字节码，普通/直接信号查询仍走真实 Minecraft 方法，但**未在真实双客户端/专用服务端用两名玩家同时操作，也未自动搭建真实世界红石回路验收 r14 的最终效果**。需备份后实机验证：核心移动/停止/重置/姿态/幅度/图库/规则各提交一次，控制盘立即随之变化，反向同样生效；重新打开与改名后依然一致，失败或只应用部分字段不污染其他草稿；底座下方红石线通断分别触发上升与下降沿。不得把编译与冒烟写成已完成真实世界多人验收。
 
 ## 版本与发布记录
 
+- **0.1.0-r14**：核心控制台与绑定控制盘共享权威状态，提交成功实时同步另一界面与其他查看者；服务端保存上次成功提交的移动输入，只更新发生变化的已提交字段，不覆盖其他未提交草稿。补齐底座正下方方块的向上红石输出读取，并入塔体最高信号与零交叉边沿判定。协议升为 8，新增 6 项纯逻辑测试，总计 63 项；成品 217,205 字节。详见末尾 r14 记录。
 - **0.1.0-r13**：修复 r12 反馈的控制盘紫黑丢失材质、无法绑定核心或填写名称、红石失灵；红石按塔体每格相邻六面普通/直接信号聚合，控制盘支持对任意塔段 Shift+右键绑定及统一界面按名绑定；主界面系统名旁新增原地改名按钮，保留 UUID、绑定、外观、运动与规则。协议升为 7，r12 存档/配置沿用。详见末尾 r13 记录。
 - **0.1.0-r12**：每座核心用自己 BE 的 NBT 保存整面旗和红石规则，拆除即释放并重置；新增塔体聚合信号的零交叉边沿控制、远程控制盘物品与 UUID/按名绑定、统一核心控制台与红石页，仅上传新图仍强制 OP。协议升为 6，旧 r11 旗系统启动迁移。详见末尾 r12 记录。
 - **0.1.0-r11**：GUI 飘扬幅度输入改为四档固定吸附滑块（静止/微风/标准/强风），旧幅度只按最近档显示且不自动改写；正式中英文名称、作者邮箱与发布介绍；以自拟个人使用许可声明个人非商业使用、禁止未经授权的修改及服务器使用，并将许可原文打包进成品。沿用协议 5 与存档格式。详见末尾 r11 记录。
@@ -332,3 +338,23 @@ r10 运行后，用户确认命名与所有权检查的方向，并给出新的�
 - **完整构建与产物**：离线 `build` **BUILD SUCCESSFUL in 10s**，10 actionable tasks：5 executed、5 up-to-date；退出码 0。成品 `build/libs/yutong-flag-0.1.0-r13.jar`，**211,421 字节 / 137 条目**，SHA-256 `55CAEB4E17E5538F4C4D34090D096807F562EFBBD881E89892A824D3C2B12CEA`。核对 mod id `yutong_flag`、版本 `0.1.0-r13`、`displayName="Yutong's Flag"`、`authors="YuTong_wind"`、个人许可、Forge `[47,)`、Minecraft `[1.20.1,1.21)`，MANIFEST `Implementation-Version: 0.1.0-r13`，网络协议 `7`。模型引用的 PNG 1,451 字节，SHA-256 `7CD7A957FF8D13A024EBEA3E18270EAA4CFBD327E0FACE714C0332F2D4E1C91B` 与用户附件一致；中英资源各 116 键包含新增改名相关文案；许可原文照常打包。r01～r13 共十三枚 jar 全保留，无 `clean`。
 - **专用服务端冒烟**：离线单 worker `runServer -PsmokeTicks=100` **BUILD SUCCESSFUL in 30s**，退出码 0。Forge 47.4.0 / Minecraft 1.20.1 / Java 17.0.8，`Done (2.615s)!`，100 tick 后正常停服并保存 overworld、the_nether、the_end；无模组异常，只有开发缓存版本 r12→r13 等常规提示。该检查不打开真实客户端、不模拟玩家点击或红石电路。
 - **验收边界**：以上修复经过源码审阅、编译、契约/资源核对、纯规则测试与服务端冒烟；**本代理未在真实 r13 客户端或世界复测三个反馈故障、未实机点击名称框/改名按钮或验收布局，也未自动验证世界红石、跨维度绑定或真实旧档迁移**。需要用户在备份后的真实世界确认紫黑消失、普通右键开界面、Shift+右键底座/核心/杆/顶饰均能绑定、底部名称框可填可取消、红石各供电源升降沿及改名/重名拒绝。若仍异常，请提供客户端与服务端 `latest.log`、对应堆栈和塔体附近方块/信号布置；不以离线冒烟替代真实功能确认。
+
+## r14 核心与控制盘权威同步、底座下方红石输入
+
+r13 已由用户实机确认控制盘材质、绑定/填名和红石基本可用。随后用户提出：仪表盘控制盘 GUI 要与所绑定的核心 GUI 信息对应，在 GUI 填写数据后核心 GUI 随之改变；并给旗杆底座单独检测红石信号，示意为底座正下方紧贴红石线。协议由 `7` 升为 `8`，两端必须同时更换；没有修改命令、配置、注册名、物品材质、许可或 PNG 规范。
+
+### 实现摘要
+
+- **保存上次成功提交的输入**：新增纯记录 `logic/FlagConsoleInputs(distance, duration, up)`，默认 `5`、`10`、向上；非有限值独立回退默认。`SpecialFlagBlockEntity` 新增 `motionInputs`、getter/setter 与 NBT `MotionInputs`，只在值变化时标脏；在激活后成功提交移动/向上/向下、重置到默认时写回，并在销毁时清理。此数据属于核心自己的 BE NBT，不写目录或客户端草稿。旧 r13 核心缺该标签加载默认；只是红石触发动作不会覆盖玩家的移动输入配置。
+- **权威快照与持久身份**：`FlagSnapshot` 追加 `consoleInputs` 与 `flagId`（记录 UUID），保留 r13 的规则、权限与全部门面字段。服务端在操作者请求回执与给其他查看者的后续同步中都使用最新规范化数据和真实 UUID。没有新增保存外观图片等复制字段，也没有把仪表盘做成另一份可漂移的存档。
+- **提交后主动通知**：`FlagService.notifyViewers(level, pos, actor)` 枚举服务端的在线玩家，排除正在直接收操作回执的 actor，对同一系统的 `ControlTarget.core` 与 `ControlTarget.panel` 分别按该玩家权限生成快照并发送 `FlagStateSyncPacket(target, view, view.reason(), null)`。无效/未授权者只收到权限范围为空、allowed=false 的快照；没有发送任意玩家背包或图片内容。成功激活、成功 GUI 移动/停止/重置、红石动作实际启动或停止、改名、样式/姿态/对称/幅度/图库/清图提交、上传图片完成、保存红石规则、核心被破坏或失效均调用通知。改名保留 r13 的专用结果包给操作者；图片上传仍只由匹配的 `uploadId` 结束本地进度。
+- **双入口共源且不同草稿隔离**：`FlagControlScreen` 增加以维度+核心坐标索引的 `AUTHORITATIVE` 权威快照缓存，按 UUID 识别是否仍是同一系统；草稿仍按核心/远程 target 分开，后台其他屏的草稿也保留。定义 `acceptAuthoritative(target, fresh)`、`adoptCommitted(draft, previous, current)` 与 `receiveStateSync`：同 UUID 时仅把上次成功提交与本次成功提交之间真正变化的字段写进已存在草稿，未改动的原始输入、未提交字段、其他系统或另一入口的草稿不受影响；此前未缓存或 UUID 变更（新核心/重绑到另一系统）则替换为基于新快照的新草稿，避免旧系统输入污染新核心。收包总是运行在客户端主线程。
+- **按字段采纳而非整体覆盖**：`FlagGuiDraft` 增加 `adoptCommittedTransform`、`adoptCommittedRedstone`、`adoptCommittedInputs`、`adoptCommittedImage`。变换只在对应偏移/缩放/旋转/对称或幅度档位变化时改该字段，保留其他未提交数字与原始文本；权威图片变化会取消本地旧预览标记；仅应用幅度不会抹掉草稿里的姿态输入。红石仅更新发生变化的一沿（动作与使用中的距离/时长），保留另一沿未提交草稿；NONE/STOP 的规范化零值正确回显。移动输入只采纳改变了的距离/时长/朝向，未改的本地文本不重写；图片 ID 变化或清除预览标记时更新图库身份，应用服务器新图但图库列表尚未到时也能保留该 ID，不强制回退首张。客户端 `applyServerSync` 仅在 `OK` 时先做权威采纳，随后处理既有结果/上传回执，若有字段变化就重建控件显示新值，否则只更新可用状态；失败不清草稿。接收其他系统快照不影响当前目标；打开中的屏幕或后台缓存均能收到对应更新，重新打开/刷新也从同一权威快照恢复。
+- **底座下方红石**：`SpecialFlagBlockEntity.measurePower` 仍然从底座到顶饰逐格取六向普通信号与直接信号最大值，其中底座这一格另外取 `base.below` 的 `getSignal(..., Direction.UP)` 与 `getDirectSignal(..., Direction.UP)`，由纯函数 `FlagRedstoneSampling.basePower(regular, below)` 钳制合并。并非替换其他方向的采样，也不新增独立计时器或假的右键；底座下方的线/电源输出经真实方块状态进入原有聚合、基线及 `FlagRedstoneRule.triggeredAction/Edge` 零交叉边沿判定。`javap` 核对本地 Forge 47.4.0 映射的 `RedStoneWireBlock.getSignal`：`Direction.DOWN` 返回 0，`Direction.UP` 返回线当前 `POWER`，故向下查询不能看见正下方红石线，向上查询才是该面的输出。
+
+### r14 最终实际验证结果（2026-12-26）
+
+- **增量逻辑测试**：首次直接离线 wrapper `logicTest` 为 57/57；新增 `FlagConsoleSynchronizationTest` 后再次执行 `logicTest` 为 **63 tests found / 63 successful / 0 failed**。新增 6 项覆盖输入默认与非有限修复、底座下方输入取最大值/边界夹取、权威变换仅更新变化字段且保留其他草稿与取消预览、规则单沿采纳与隐藏零值、移动输入仅更新变更字段、图片身份采纳/预览清除；既有 57 项继续回归通过。纯逻辑不启动 Minecraft、不模拟真实收包或世界方块，因此不是双客户端或红石端到端测试。
+- **完整构建与产物**：显式 JDK17 环境、`build --offline --no-daemon --no-watch-fs --console=plain --max-workers=1`，退出码 0，**BUILD SUCCESSFUL in 13s；63 tests found / 63 successful / 0 failed**，只有既有弃用警告。成品 `build/libs/yutong-flag-0.1.0-r14.jar`，**217,205 字节 / 139 条目**，SHA-256 `3BB8525D969AB14BB91F1489C2E3D890307C7C7929FC5090DE0E7613EA468F79`。解包确认 `modId="yutong_flag"`、版本/ MANIFEST `0.1.0-r14`、`displayName="Yutong's Flag"`、`authors="YuTong_wind"`、个人使用许可、Forge `[47,)`、Minecraft `[1.20.1,1.21)`；中英 lang 各 116 键；`FlagConsoleInputs`、`FlagRedstoneSampling`、`FlagGuiDraft`、`FlagControlScreen`、`SpecialFlagBlockEntity` 类均在新 jar；控制盘模型引用正确，保持 r13 的 1,451 字节原贴图。历史 r01～r14 共十四枚 jar 全部保留，无 `clean`、不覆盖旧产物。
+- **专用服务端冒烟**：显式 JDK17、离线单 worker `runServer ... -PsmokeTicks=100`，退出码 0，**BUILD SUCCESSFUL in 33s**。Forge 47.4.0 / Minecraft 1.20.1 / Java 17.0.8；`Done (2.389s)!`，完成 100 ticks 后开发烟测自动停服，overworld、the_nether、the_end 全部保存，无模组异常或崩溃。只有开发缓存版本 r13→r14 等常规提示；进程已退出，无残留 Java。
+- **需要真实客户端/世界手工验收**：本代理没有打开真实 OpenGL 客户端，未用两个玩家/核心与控制盘同时提交检测实时画面，也未在 r14 世界搭红石线验证底座下方实际通断。已有纯逻辑测试和 Mojmap 字节码方向核对只能支持实现推理，不应写成已经实机通过。建议备份后验收：由核心 GUI 提交移动参数、外观与规则，控制盘应即时对应；反向由已绑定盘提交核心也应即时对应。局部只应用幅度时另一界面只变幅度，不改未应用的姿态/规则草稿；未提交的输入不被别的界面清除；改名后盘仍跟随并显示新名，拆塔/换核心后旧盘只读且重新绑定不继承旧输入。底座下方红石线通电应触发上升沿/对应动作，断电触发下降沿/停止；持续通电不重触发。若异常请保留客户端和服务端日志、塔体示意和所填参数。

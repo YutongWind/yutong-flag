@@ -2,6 +2,7 @@ package com.yutong.flag.logic;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import java.util.UUID;
 
 /** Immutable server-to-client view. The client never predicts or edits authoritative state. */
 public record FlagSnapshot(
@@ -9,7 +10,7 @@ public record FlagSnapshot(
         boolean isMoving, double defaultY, boolean allowed, RequestResult reason,
         String name, String imageId, float offsetX, float offsetY, float offsetZ,
         float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry, float waveAmplitude,
-        boolean canUpload, FlagRedstoneRule redstoneRule) {
+        boolean canUpload, FlagRedstoneRule redstoneRule, FlagConsoleInputs consoleInputs, UUID flagId) {
 
     public FlagSnapshot {
         pos = pos.immutable();
@@ -19,6 +20,8 @@ public record FlagSnapshot(
         symmetry = symmetry == null ? FlagSymmetry.NONE : symmetry;
         waveAmplitude = (float) FlagSoftWave.safeAmplitude(waveAmplitude);
         redstoneRule = redstoneRule == null ? FlagRedstoneRule.NONE : redstoneRule;
+        consoleInputs = consoleInputs == null ? FlagConsoleInputs.DEFAULT : consoleInputs;
+        flagId = flagId == null ? new UUID(0L, 0L) : flagId;
     }
 
     public FlagTransform transform() {
@@ -44,6 +47,10 @@ public record FlagSnapshot(
         buf.writeFloat(this.waveAmplitude);
         buf.writeBoolean(this.canUpload);
         buf.writeNbt(FlagRedstoneNbt.save(this.redstoneRule));
+        buf.writeDouble(this.consoleInputs.distance());
+        buf.writeDouble(this.consoleInputs.duration());
+        buf.writeBoolean(this.consoleInputs.up());
+        buf.writeUUID(this.flagId);
     }
 
     public static FlagSnapshot read(FriendlyByteBuf buf) {
@@ -64,7 +71,9 @@ public record FlagSnapshot(
         float waveAmplitude = buf.readFloat();
         boolean canUpload = buf.readBoolean();
         FlagRedstoneRule rule = FlagRedstoneNbt.load(buf.readNbt());
+        FlagConsoleInputs inputs = new FlagConsoleInputs(buf.readDouble(), buf.readDouble(), buf.readBoolean());
+        UUID flagId = buf.readUUID();
         return new FlagSnapshot(pos, activated, hasEntity, entityY, targetY, moving, defaultY, allowed, reason,
-                name, image, ox, oy, oz, scale, yaw, pitch, roll, symmetry, waveAmplitude, canUpload, rule);
+                name, image, ox, oy, oz, scale, yaw, pitch, roll, symmetry, waveAmplitude, canUpload, rule, inputs, flagId);
     }
 }

@@ -57,6 +57,83 @@ public final class FlagGuiDraft {
     }
 
     private static String number(double value) { return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString(); }
+
+    /**
+     * Adopt only authoritative fields which changed since the last accepted snapshot.
+     * Untouched and partially edited fields stay exactly as the operator left them.
+     */
+    public boolean adoptCommittedTransform(FlagTransform previous, FlagTransform current) {
+        if (previous == null || current == null) { return false; }
+        boolean changed = false;
+        float[] before = {previous.offsetX(), previous.offsetY(), previous.offsetZ(), previous.scale(),
+                previous.yaw(), previous.pitch(), previous.roll()};
+        float[] after = {current.offsetX(), current.offsetY(), current.offsetZ(), current.scale(),
+                current.yaw(), current.pitch(), current.roll()};
+        for (int i = 0; i < before.length; i++) {
+            if (Float.compare(before[i], after[i]) != 0) {
+                this.transformFields[i] = Float.toString(after[i]);
+                changed = true;
+            }
+        }
+        if (Float.compare(previous.waveAmplitude(), current.waveAmplitude()) != 0) {
+            this.waveDetentIndex = FlagWaveDetents.nearestIndex(current.waveAmplitude());
+            changed = true;
+        }
+        if (previous.symmetry() != current.symmetry()) {
+            this.mirrorHorizontal = current.symmetry().mirrorsU();
+            this.mirrorVertical = current.symmetry().mirrorsV();
+            changed = true;
+        }
+        if (changed) { this.previewGallery = false; }
+        return changed;
+    }
+
+    public boolean adoptCommittedRedstone(FlagRedstoneRule previous, FlagRedstoneRule current) {
+        FlagRedstoneRule before = previous == null ? FlagRedstoneRule.NONE : previous;
+        FlagRedstoneRule after = current == null ? FlagRedstoneRule.NONE : current;
+        boolean changed = false;
+        if (!before.rising().equals(after.rising())) {
+            this.risingAction = after.rising().action().ordinal();
+            this.risingDistance = number(after.rising().distance());
+            this.risingDuration = number(after.rising().duration());
+            changed = true;
+        }
+        if (!before.falling().equals(after.falling())) {
+            this.fallingAction = after.falling().action().ordinal();
+            this.fallingDistance = number(after.falling().distance());
+            this.fallingDuration = number(after.falling().duration());
+            changed = true;
+        }
+        return changed;
+    }
+
+    public boolean adoptCommittedInputs(FlagConsoleInputs previous, FlagConsoleInputs current) {
+        FlagConsoleInputs before = previous == null ? FlagConsoleInputs.DEFAULT : previous;
+        FlagConsoleInputs after = current == null ? FlagConsoleInputs.DEFAULT : current;
+        boolean changed = false;
+        if (Double.compare(before.distance(), after.distance()) != 0) {
+            this.distance = number(after.distance());
+            changed = true;
+        }
+        if (Double.compare(before.duration(), after.duration()) != 0) {
+            this.duration = number(after.duration());
+            changed = true;
+        }
+        if (before.up() != after.up()) {
+            this.moveUp = after.up();
+            changed = true;
+        }
+        return changed;
+    }
+
+    /** A committed image is real server state, not a local gallery preview. */
+    public boolean adoptCommittedImage(String currentImageId) {
+        String id = currentImageId == null ? "" : currentImageId;
+        if (id.equals(this.galleryId) && !this.previewGallery) { return false; }
+        this.galleryId = id;
+        this.previewGallery = false;
+        return true;
+    }
     public int risingAction() { return this.risingAction; }
     public int fallingAction() { return this.fallingAction; }
     public void cycleRisingAction() { this.risingAction = (this.risingAction + 1) % FlagRedstoneAction.values().length; }
