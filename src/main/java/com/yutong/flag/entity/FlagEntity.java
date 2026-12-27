@@ -1,6 +1,7 @@
 package com.yutong.flag.entity;
 
 import com.yutong.flag.logic.FlagMotion;
+import com.yutong.flag.logic.FlagMotionRenderSampler;
 import com.yutong.flag.logic.FlagRecord;
 import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.FlagSymmetry;
@@ -44,6 +45,8 @@ public class FlagEntity extends Entity {
     private double targetY; private double moveSpeed; private int moveTicksRemaining; private boolean isMoving; private double defaultY;
     /** Start/total ticks of the current server plan, used only to describe interpolation to clients. */
     private double animationStartY; private int animationTotalTicks; private int animationRevision;
+    /** Client render thread only; never alters the server-authoritative position or motion plan. */
+    private final FlagMotionRenderSampler clientRenderSampler = new FlagMotionRenderSampler();
 
     public FlagEntity(EntityType<?> type, Level level) {
         super(type, level);
@@ -141,12 +144,20 @@ public class FlagEntity extends Entity {
         this.entityData.set(DATA_ANIMATION_TICKS, this.animationTotalTicks);
     }
 
-    /**
-     * The rendered cloth uses the same vanilla position sample as its shadow.
-     * There is no separate wall-clock animation clock in this branch.
-     */
+    /** Client-only continuous sampling of the synced authoritative move plan. */
     public double getRenderY(float partialTicks) {
-        return this.getPosition(partialTicks).y;
+        double vanillaY = this.getPosition(partialTicks).y;
+        if (this.level() == null || !this.level().isClientSide) {
+            return vanillaY;
+        }
+        return this.clientRenderSampler.sample(
+                this.entityData.get(DATA_ANIMATION_REVISION),
+                this.entityData.get(DATA_ANIMATION_MOVING),
+                Double.longBitsToDouble(this.entityData.get(DATA_ANIMATION_START_Y)),
+                Double.longBitsToDouble(this.entityData.get(DATA_ANIMATION_TARGET_Y)),
+                this.entityData.get(DATA_ANIMATION_TICKS),
+                vanillaY,
+                System.nanoTime());
     }
 
     @Override

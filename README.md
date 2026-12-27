@@ -25,7 +25,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 | Java | **17** |
 | 安装位置 | 客户端与服务端都要安装同一版本 |
 
-当前版本：`1.0.0-beta-r31`，模组 ID `yutong_flag`。这是在从 r21 分出的原版渲染分支上修复旗面显示的版本，网络协议为 `14`：保留核心独立生命周期、单旗去重与底座红石输入，不包含自定义远距旗面绘制、距离/LOD 或性能探针。r31 将旗面绑定的核心坐标纳入实体同步数据，客户端可以据此正确绘制旗布与阴影。**客户端与服务端必须同时使用 r31**，不要与 r30、r21 或 r22–r29 混用。升级前请备份世界和 `config/yutong_flag/`；无需重建已有旗帜。
+当前版本：`1.0.0-beta-r32`，模组 ID `yutong_flag`，网络协议 `14`。这是在从 r21 分出的原版渲染分支上补回匀速显示采样的版本：r31 恢复了绑定坐标同步与旗面显示，r32 修复多人游戏中移动距离或时间不能整除时，旗面只随稀疏、量化的位置包走动而产生的停顿。客户端现在根据服务端已同步的移动计划逐帧等速采样，服务端权威位置、核心独立生命周期、单旗去重与底座红石输入不变；不包含自定义远距旗面绘制、距离/LOD 或性能探针。**客户端与服务端请同时使用 r32**；协议号虽仍为 `14`，r31 客户端不会执行新的连续采样。不要与 r30、r21 或 r22–r29 混用。升级前请备份世界和 `config/yutong_flag/`；无需重建已有旗帜。
 
 ## 安装与构建
 
@@ -42,7 +42,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 ./gradlew build
 ```
 
-开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `1.0.0-beta-r31` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
+开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `1.0.0-beta-r32` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
 
 ## 快速上手
 
@@ -105,6 +105,7 @@ config/yutong_flag/
 
 - 仅面向 **Forge 1.20.1**；不要安装到 Fabric、NeoForge 或其他 Minecraft 版本。
 - **随原版实体管线绘制**：旗面是普通追踪的 `FlagEntity`，其形状、透明裁切、柔波与阴影由实体渲染器在游戏调用它时绘制。r31 通过实体的 `OPTIONAL_BLOCK_POS` 同步数据发送绑定坐标，客户端用它识别该核心的唯一旗面；该显示绑定不再依赖仅在服务端保存的字段或 NBT。服务端实体追踪范围和客户端实体距离/视锥判断沿用 Minecraft/Forge 的原版逻辑，不重写投影或雾、不额外补画未追踪的旗面，也不会为远处旗帜强制加载区块。旗面仍保留随外观变化的保守视锥包围盒，避免大图或偏移旗面在视野边缘被错误剔除。
+- **移动的布面逐帧等速**：r32 在客户端观察到新的移动版本时，以当前高度为起点，依据服务端同步的起点、终点、总时长与单调时钟逐帧采样，直至到达、停止、复位或新计划到来。中途加入时会扣除已走的时间，只走剩余部分。运行中冻结或跳变的位置包不再驱动布面速度；服务端仍逐 tick 等距推进真实位置并最终负责落点，没有新增逐帧数据包。这个连续采样只作用于旗布显示，原版阴影仍按原版实体坐标绘制；外观变换、柔波与唯一所有者规则不变。
 - **光影与其他模组**：本模组使用非透明 alpha 裁切类型并提供实体阴影；光影或其他渲染模组是否、如何绘制旗面与阴影取决于它们自己的兼容处理。本分支没有针对 Distant Horizons、Embeddium、Oculus 等模组的专用远距通道；其可见范围仍由原版实体追踪、客户端设置及这些模组的行为共同决定。
 - 每面旗的持久化状态属于核心方块实体；绑定的控制盘、图片、姿态、运动状态与红石规则都会随存档保存。区块未加载时不会强制加载或误删系统的持久化记录；核心加载时按现有记录恢复，缺失记录的旧核心会按新核心规则建立系统。拆掉核心是明确的结束操作，不能依赖装饰块保留旗面。升级或测试前请备份世界。
 - 当前构建与自动测试结果、各版本功能与实机验证边界以 [DEVELOPMENT.md](DEVELOPMENT.md) 为准。遇到问题前先备份世界与配置；模组按“现状”提供，不对数据丢失或与其他模组/光影的兼容性作保证。
@@ -146,9 +147,9 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 | Java | **17** |
 | Installation | Install the **same version on both client and server** |
 
-Current version: `1.0.0-beta-r31`, mod ID `yutong_flag`, network protocol `14`. This fixes cloth visibility on the vanilla-rendering branch forked from r21. It retains independent core lifecycles, single-cloth deduplication, and linked base redstone input; it does **not** include custom distant cloth rendering, distance limits/LOD, or performance probes. r31 sends the bound core position in synchronized entity data so the client can draw the cloth and its shadow. Use r31 on both client and server; do not mix it with r30, r21, or r22–r29. Back up your world and `config/yutong_flag/` before upgrading; existing flags do not need to be rebuilt.
+Current version: `1.0.0-beta-r32`, mod ID `yutong_flag`, network protocol `14`. This is the vanilla-rendering branch forked from r21 with continuous movement display restored. r31 made the bound core position visible to the client again; r32 fixes stuttering when multiplayer movement distance or duration is not evenly divisible by the sparse, quantized position-packet cadence. The client now samples the synchronized server move plan every rendered frame, while the authoritative server position, independent core lifecycle, single-cloth deduplication, and linked base redstone input stay unchanged. This branch does **not** include custom distant cloth rendering, distance limits/LOD, or performance probes. Use r32 on both client and server; although protocol `14` is unchanged, an r31 client does not run the new sampler. Do not mix it with r30, r21, or r22–r29. Back up your world and `config/yutong_flag/` before upgrading; existing flags do not need to be rebuilt.
 
-Place the mod JAR in the `mods/` directory on both sides and remove other `yutong-flag` versions. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `1.0.0-beta-r31` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
+Place the mod JAR in the `mods/` directory on both sides and remove other `yutong-flag` versions. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `1.0.0-beta-r32` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
 
 ### Quick start
 
@@ -192,6 +193,8 @@ Right-click the **Flag Core itself** to open its console, or use a remote contro
 ### Rendering, configuration, galleries, and compatibility
 
 **Follow vanilla entity rendering.** The cloth is a normally tracked `FlagEntity`; its shape, alpha-cutout material, soft wave, and shadow are drawn by the entity renderer when the game calls it. r31 sends the bound position with the entity's `OPTIONAL_BLOCK_POS` synchronized data, which the client uses to select that core's single cloth; visibility no longer depends on server-only fields or NBT. Server entity tracking, client entity distance checks, and frustum culling follow Minecraft/Forge; the mod does not rewrite projection or fog, draw untracked flags, or force-load distant chunks. A conservative culling box still follows the flag's appearance so large or offset cloths are not incorrectly rejected at the edge of the view. Shader packs and other rendering mods decide how they handle the cutout mesh and its shadow. This branch has no dedicated distant channel for Distant Horizons, Embeddium, Oculus, or similar mods; visibility remains governed by vanilla tracking, client settings, and those mods' own behavior.
+
+**Frame-smooth movement.** r32 anchors each newly observed move revision to the cloth's current height and samples the synchronized start, target, and duration against a monotonic clock until arrival, stop, reset, or a new plan. A late observer keeps only the estimated remaining fractional duration. Frozen or jumping position packets do not drive the cloth's velocity while that revision runs; the server still advances the real position every tick at an equal share and owns the final landing point, with no new per-frame packets. This continuous sampling applies to cloth display only. Vanilla shadow dispatch still follows the vanilla entity position, and appearance transforms, wind, and the single-owner guard are unchanged.
 
 Files live under `config/yutong_flag/`; the server configuration is authoritative. In r17 the 19 generated Forge configuration comments are Chinese; automatically generated `#Range` labels remain English. This branch adds no render-distance, distant-render switch, LOD, or performance-probe options. To regenerate comments, back up custom values, delete the old `config.toml`, let Forge regenerate it, then restore your values. `gallery/` holds optional administrator-provided `<source>.png` files and normalized `<sha256>.png` server cache files. An OP player imports a source in-game with `/flag gallery <source> [name]`; a dedicated server console cannot perform this local import. The source is retained while a normalized copy is separately stored, so seeing both files is expected. The local client gallery never copies into this directory. Default server cache capacity is 256 images; clearing flags or removing local entries never deletes server files.
 

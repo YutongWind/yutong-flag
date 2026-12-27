@@ -22,6 +22,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Alpha-cutout, non-translucent flag surface rendered only through vanilla entity rendering.
@@ -69,13 +70,10 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
             width = HEIGHT * tracked.width() / tracked.height();
         }
 
-        // The dispatcher placed us at the entity's network position. Replace only
-        // its height with the sub-tick sample of the authoritative motion plan.
+        // The dispatcher already applied getRenderOffset's continuous plan height.
         // Offsets stay in world axes; all rotations pivot at the mast attachment.
-        double originY = entity.getPosition(partialTicks).y;
-        double renderY = entity.getRenderY(partialTicks);
         poseStack.pushPose();
-        poseStack.translate(entity.getOffsetX(), renderY - originY + entity.getOffsetY(), entity.getOffsetZ());
+        poseStack.translate(entity.getOffsetX(), entity.getOffsetY(), entity.getOffsetZ());
         // The mast frame is defined from the core's saved horizontal facing.
         // Apply it first; user rotations and the complete wave are then in this
         // same frame. Yaw is a rotation about the mast's vertical axis.
@@ -113,6 +111,17 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         }
         poseStack.popPose();
         super.render(entity, entityYaw, partialTicks, poseStack, buffers, packedLight);
+    }
+
+    /**
+     * Vanilla supplies the render origin from quantized network positions. Offset
+     * only the visual entity by the difference to the continuous sampled height;
+     * the authoritative entity coordinates and vanilla shadow dispatch stay put.
+     */
+    @Override
+    public Vec3 getRenderOffset(FlagEntity entity, float partialTicks) {
+        double originY = entity.getPosition(partialTicks).y;
+        return new Vec3(0.0D, entity.getRenderY(partialTicks) - originY, 0.0D);
     }
 
     /**

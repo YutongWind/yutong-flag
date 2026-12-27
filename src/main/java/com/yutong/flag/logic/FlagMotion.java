@@ -78,10 +78,19 @@ public final class FlagMotion {
      * clamped to the segment's exact start and target.
      */
     public static double sampleY(double startY, double targetY, int totalTicks, double elapsedTicks) {
+        return sampleY(startY, targetY, (double) totalTicks, elapsedTicks);
+    }
+
+    /**
+     * Fractional-duration variant used when a client joins a running move.
+     * Quantized network positions only estimate how much time is left; rounding
+     * that estimate to whole ticks would visibly shorten or lengthen the tail.
+     */
+    public static double sampleY(double startY, double targetY, double totalTicks, double elapsedTicks) {
         if (!Double.isFinite(startY) || !Double.isFinite(targetY)) {
             return targetY;
         }
-        if (totalTicks <= 0 || !(elapsedTicks < totalTicks)) {
+        if (!(totalTicks > 0.0D) || !(elapsedTicks < totalTicks)) {
             return targetY;
         }
         if (elapsedTicks <= 0.0D) {
