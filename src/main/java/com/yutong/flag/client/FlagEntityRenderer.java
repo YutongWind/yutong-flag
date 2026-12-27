@@ -25,7 +25,9 @@ import org.joml.Matrix4f;
 
 /**
  * Alpha-cutout, non-translucent flag surface rendered only through vanilla entity rendering.
- * Exactly one live bound entity (the lowest entity id) may draw the cloth and shadow.
+ * Exactly one live entity carrying the same synced core position (the lowest entity id)
+ * may draw the cloth and shadow. The core position arrives through entity metadata;
+ * server-only NBT or binding fields are never used to decide whether a client may draw.
  * Geometry is born in the mast frame: +X flies toward the player's right hand,
  * +Y is the mast's up axis and +Z faces the player who placed the core. The
  * origin is the hoist's top attachment on the mast axis. Wave samples are

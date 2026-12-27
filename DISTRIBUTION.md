@@ -14,7 +14,7 @@
 | GitHub 地址 | [YutongWind/yutong-flag](https://github.com/YutongWind/yutong-flag) |
 | 许可 | [个人使用许可 1.0](LICENSE)（仅限个人、非商业使用；修改与服务器部署须获授权） |
 | 适用环境 | Minecraft Java Edition 1.20.1 · Forge 47.4.0 及以上 |
-| 当前版本 | `1.0.0-beta-r30` |
+| 当前版本 | `1.0.0-beta-r31` |
 
 ## 简介
 
@@ -25,6 +25,8 @@
 雨桐的旗帜把只能静态装饰的旗帜，变成一面真正能升起、能展开、能用自己的图片表达风格的旗。
 
 **1.0.0-beta-r30 的原版渲染分支从 r21 分出。** 它保留 r23 的核心独立系统与单面旗布修复，以及 r24 的底座联动红石输入；不包含 r22 引入并延续至 r29 的自定义远距旗面绘制、跨维度补画、渲染距离与 LOD，也不加入性能诊断探针。旗面只通过原版实体追踪交给实体渲染器，接受原版距离和视锥判断，不重写相机投影或雾，也不为远处旗面强制加载区块。
+
+**1.0.0-beta-r31 修复 r30 旗面不显示的问题。** r30 为避免重复旗面，在渲染前检查客户端可见的绑定坐标，但当时坐标只保存在服务端字段和存档 NBT 中，客户端读到空绑定后跳过了旗布和阴影。r31 改用原版实体的 `OPTIONAL_BLOCK_POS` 同步数据下发核心坐标，保留唯一旗面去重；不删除现有的旗、不要求重新放置核心，也不需要重建世界。请同时更新客户端与服务端到 r31。
 
 现在放下“旗帜核心”就会自动建立系统并生成旗面，不再需要下界之星或激活仪式。底座、普通杆身和顶饰都是纯装饰，可以随意摆放、缺省或拆除，不参与激活、维持、红石或清理；系统只认核心及其独立绑定的旗面。放下或加载核心时自动恢复已有记录并确保只保留一面旗布和一套阴影，重复的绑定视觉会被清理。拆掉核心会结束系统、停止并移除旗面、释放名称和路由并清理规则，装饰块的拆装不会影响系统。
 
@@ -41,13 +43,13 @@
 **Author:** YuTong_wind<br>
 **Tagline:** A fresh, animated take on Minecraft banners. Put down the vanilla banners!
 
-**About:** Yutong's Flag turns decoration into a living centerpiece. Version 1.0.0-beta-r30 is a vanilla-rendering branch forked from r21. Placing a Flag Core creates its flag immediately: no Nether Star, activation ritual, or surrounding tower is needed. The base, ordinary pole extensions, and finial are optional decorations that never activate, sustain, power, or clean up the system. Loading a core restores its existing record and keeps one cloth and shadow; breaking the core ends its system, stops and removes its bound cloth, releases its name and route, and clears its rules. Customize each flag with transparent PNG artwork, offsets, uniform scale, rotation, mirroring, and four wind strengths, then move it smoothly up or down. The console scales to fit smaller logical resolutions; the alpha-cutout cloth uses normal entity rendering and shadowing, with shader-pack appearance determined by the pack. Pick multiple local PNGs for a separate session-only gallery, preview and cycle them, and upload only when you press Upload & Apply; a successful upload commits the captured pose together with the image. A remote panel binds directly to a core by Shift-right-click or by an existing name and opens the same committed state. Each core has independent rising- and falling-edge redstone rules. It reads its own six neighboring faces; only a base directly underneath contributes its six neighbors and the upward signal from below itself. The two sources are reduced to their maxima and merged into one signal with one edge detector. Ordinary pole extensions and the finial never participate, even when powered. This branch excludes the custom distant-render pass, distance/LOD features, and diagnostic probes from the later rendering line. The server still exposes the same 19 Chinese-commented configuration entries.
+**About:** Yutong's Flag turns decoration into a living centerpiece. Version 1.0.0-beta-r31 fixes cloth visibility on the vanilla-rendering branch forked from r21. r30 checked a client-visible core binding before drawing, but stored that binding only in server-side fields and NBT, so the client skipped every cloth and shadow. r31 sends the core position as the entity's `OPTIONAL_BLOCK_POS` synchronized data and keeps the single-cloth ownership guard. Existing flags do not need to be replaced or rebuilt; update both client and server. Placing a Flag Core creates its flag immediately: no Nether Star, activation ritual, or surrounding tower is needed. The base, ordinary pole extensions, and finial are optional decorations that never activate, sustain, power, or clean up the system. Loading a core restores its existing record and keeps one cloth and shadow; breaking the core ends its system, stops and removes its bound cloth, releases its name and route, and clears its rules. Customize each flag with transparent PNG artwork, offsets, uniform scale, rotation, mirroring, and four wind strengths, then move it smoothly up or down. The console scales to fit smaller logical resolutions; the alpha-cutout cloth uses normal entity rendering and shadowing, with shader-pack appearance determined by the pack. Pick multiple local PNGs for a separate session-only gallery, preview and cycle them, and upload only when you press Upload & Apply; a successful upload commits the captured pose together with the image. A remote panel binds directly to a core by Shift-right-click or by an existing name and opens the same committed state. Each core has independent rising- and falling-edge redstone rules. It reads its own six neighboring faces; only a base directly underneath contributes its six neighbors and the upward signal from below itself. The two sources are reduced to their maxima and merged into one signal with one edge detector. Ordinary pole extensions and the finial never participate, even when powered. This branch excludes the custom distant-render pass, distance/LOD features, and diagnostic probes from the later rendering line. The server still exposes the same 19 Chinese-commented configuration entries.
 
 ## 游戏内与元数据
 
 - Forge 模组显示名：`Yutong's Flag`（Forge 1.20.1 的 `mods.toml` 显示名字段不随客户端语言切换；中文客户端中，模组控制台标题、独立创造物品栏名称与相关界面显示“雨桐的旗帜”，英文客户端显示 `Yutong's Flag`）。
 - 控制台标题：中文“雨桐的旗帜 · 控制台”，英文 `Yutong's Flag · Control Console`。
 - 独立创造物品栏：中文“雨桐的旗帜”，英文 `Yutong's Flag`。
-- `modId` 与全部资源命名空间保持 `yutong_flag`；当前发布文件名 `yutong-flag-1.0.0-beta-r30.jar`，不是模组 ID。r30 网络协议为 `13`（保留 r21 的 13 种数据包，不注册远距或渲染设置包）；它刻意区别于 r21 的协议 `9` 和远距线的 `10`–`12`，不兼容 r21 或 r22–r29，客户端与服务端须同时使用 r30。19 项配置键及默认值、核心 NBT 字段与图库格式沿用，不包含新增渲染配置、探针或自动上传遥测。
+- `modId` 与全部资源命名空间保持 `yutong_flag`；当前发布文件名 `yutong-flag-1.0.0-beta-r31.jar`，不是模组 ID。r31 网络协议为 `14`（保留 r21 的 13 种数据包，不注册远距或渲染设置包）；由于旗面绑定进入实体同步数据，它不兼容 r30、r21 或 r22–r29，客户端与服务端须同时使用 r31。19 项配置键及默认值、核心 NBT 字段与图库格式沿用，不包含新增渲染配置、探针或自动上传遥测。
 - 作者署名、邮箱与简介用于发布资料；Forge 元数据包含作者 `YuTong_wind`、英文简介，以及 `displayURL="https://github.com/YutongWind/yutong-flag"` 和 `issueTrackerURL="https://github.com/YutongWind/yutong-flag/issues"`。游戏内模组列表的项目页面与问题反馈入口分别打开仓库主页和 Issues 页面，不包含自动更新检查或后台上传。
 - 授权以 [LICENSE](LICENSE) 全文为准，不使用 MIT 或其它开源许可。

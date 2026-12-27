@@ -23,10 +23,10 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // 1.0.0-beta-r30: vanilla-tracked cloth only. This wire set is the r21 thirteen-packet
-    // protocol, without the r22+ far-view or render-settings packets. It is intentionally
-    // distinct from r21's 9 and the far-render line's 10–12.
-    private static final String PROTOCOL = "13";
+    // 1.0.0-beta-r31: vanilla-tracked cloth only, with the bound core position
+    // carried in entity metadata for the client's single-owner render guard.
+    // The r21 packet set is unchanged, but this metadata layout requires r31 on both sides.
+    private static final String PROTOCOL = "14";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;

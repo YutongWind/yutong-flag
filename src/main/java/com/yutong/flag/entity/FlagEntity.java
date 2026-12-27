@@ -16,6 +16,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
+import java.util.Optional;
+
 /** Persistent visual flag. Only the server advances motion; image and transform are entity-synced to clients. */
 public class FlagEntity extends Entity {
     private static final EntityDataAccessor<String> DATA_IMAGE = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.STRING);
@@ -34,8 +36,11 @@ public class FlagEntity extends Entity {
     private static final EntityDataAccessor<Long> DATA_ANIMATION_START_Y = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Long> DATA_ANIMATION_TARGET_Y = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Integer> DATA_ANIMATION_TICKS = SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.INT);
+    // The renderer's ownership guard runs on the client. The core position must
+    // therefore be entity-synced data, not a server-only field filled from NBT.
+    private static final EntityDataAccessor<Optional<BlockPos>> DATA_BOUND_POS =
+            SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
 
-    private int boundX; private int boundY; private int boundZ; private boolean hasBinding;
     private double targetY; private double moveSpeed; private int moveTicksRemaining; private boolean isMoving; private double defaultY;
     /** Start/total ticks of the current server plan, used only to describe interpolation to clients. */
     private double animationStartY; private int animationTotalTicks; private int animationRevision;
@@ -48,20 +53,21 @@ public class FlagEntity extends Entity {
     }
 
     public void bindTo(BlockPos polePos, double initialY) {
-        this.boundX = polePos.getX(); this.boundY = polePos.getY(); this.boundZ = polePos.getZ();
-        this.hasBinding = true; this.targetY = initialY; this.moveSpeed = 0.0;
+        this.entityData.set(DATA_BOUND_POS, Optional.of(polePos.immutable()));
+        this.targetY = initialY; this.moveSpeed = 0.0;
         this.moveTicksRemaining = 0; this.isMoving = false; this.defaultY = initialY;
         this.animationStartY = initialY; this.animationTotalTicks = 0;
         this.publishAnimationState();
     }
 
     public boolean isBoundTo(BlockPos pos) {
-        return this.hasBinding && this.boundX == pos.getX() && this.boundY == pos.getY() && this.boundZ == pos.getZ();
+        Optional<BlockPos> bound = this.entityData.get(DATA_BOUND_POS);
+        return bound.isPresent() && bound.get().equals(pos);
     }
 
     /** The core position this visual belongs to, or null for an unbound/orphan entity. */
     public @org.jetbrains.annotations.Nullable BlockPos getBoundPos() {
-        return this.hasBinding ? new BlockPos(this.boundX, this.boundY, this.boundZ) : null;
+        return this.entityData.get(DATA_BOUND_POS).orElse(null);
     }
     public double getTargetY() { return this.targetY; }
     public double getMoveSpeed() { return this.moveSpeed; }
@@ -177,12 +183,14 @@ public class FlagEntity extends Entity {
         this.entityData.define(DATA_ANIMATION_START_Y, 0L);
         this.entityData.define(DATA_ANIMATION_TARGET_Y, 0L);
         this.entityData.define(DATA_ANIMATION_TICKS, 0);
+        this.entityData.define(DATA_BOUND_POS, Optional.empty());
     }
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
-        this.hasBinding = tag.contains("boundX") && tag.contains("boundY") && tag.contains("boundZ");
-        this.boundX = tag.getInt("boundX"); this.boundY = tag.getInt("boundY"); this.boundZ = tag.getInt("boundZ");
+        this.entityData.set(DATA_BOUND_POS, tag.contains("boundX") && tag.contains("boundY") && tag.contains("boundZ")
+                ? Optional.of(new BlockPos(tag.getInt("boundX"), tag.getInt("boundY"), tag.getInt("boundZ")))
+                : Optional.empty());
         this.targetY = tag.getDouble("targetY"); this.moveSpeed = tag.getDouble("moveSpeed");
         this.moveTicksRemaining = tag.getInt("moveTicksRemaining"); this.isMoving = tag.getBoolean("isMoving");
         this.defaultY = tag.getDouble("defaultY");
@@ -205,7 +213,10 @@ public class FlagEntity extends Entity {
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
-        tag.putInt("boundX", this.boundX); tag.putInt("boundY", this.boundY); tag.putInt("boundZ", this.boundZ);
+        BlockPos bound = this.getBoundPos();
+        if (bound != null) {
+            tag.putInt("boundX", bound.getX()); tag.putInt("boundY", bound.getY()); tag.putInt("boundZ", bound.getZ());
+        }
         tag.putDouble("targetY", this.targetY); tag.putDouble("moveSpeed", this.moveSpeed);
         tag.putInt("moveTicksRemaining", this.moveTicksRemaining); tag.putBoolean("isMoving", this.isMoving);
         tag.putDouble("defaultY", this.defaultY);
