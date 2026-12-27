@@ -4,6 +4,7 @@ import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.logic.FlagRenderLod;
 import com.yutong.flag.logic.FlagSoftWave;
 import com.yutong.flag.logic.PerformanceProbeWindow;
+import com.yutong.flag.logic.ProbeLogFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraftforge.api.distmarker.Dist;
@@ -191,16 +192,9 @@ public final class ClientPerformanceProbe {
         String connection = minecraft.getSingleplayerServer() != null ? "integrated" : "remote";
         if (rendererInfo == null) { rendererInfo = readRendererInfo(); }
         if (graphicsMods == null) { graphicsMods = readGraphicsMods(); }
-        LOGGER.info(String.format(Locale.ROOT,
-                "client window=%.2fs connection=%s mods=[%s] effectiveFarLimit=%d loadedViews=%d renderer=[%s]",
-                seconds, connection, graphicsMods, FlagWorldRenderer.probeEffectiveDistance(),
-                FlagWorldRenderer.probeViewCount(), rendererInfo));
-        LOGGER.info(String.format(Locale.ROOT,
-                "client window=%.2fs frames=%d fps=%.1f frameAvg=%.2fms frameMax=%.2fms slow>=33/50/100ms=%d/%d/%d gameTicks=%d "
-                        + "| farPass calls=%d avg=%.3fms max=%.3fms drawnFlags=%d | farScene statesPerFrame=%.1f trackedPerFrame=%.1f "
-                        + "placed=%d missingTexture=%d skippedTracked=%d outsideRange=%d lod1/2/4/8=%d/%d/%d "
-                        + "| near calls=%d drawn=%d triangles=%d avgMesh=%.3fms maxMesh=%.3fms "
-                        + "| net viewRx=%d removeRx=%d settingsRx=%d imageChunksRx=%d texturesUploaded=%d imageWorkAvg=%.3fms max=%.3fms",
+        LOGGER.info(ProbeLogFormat.clientEnvironment(seconds, connection, graphicsMods,
+                FlagWorldRenderer.probeEffectiveDistance(), FlagWorldRenderer.probeViewCount(), rendererInfo));
+        LOGGER.info(ProbeLogFormat.clientWindow(
                 seconds,
                 frames, fps, WINDOW.averageSampleNanos() / 1_000_000.0D, WINDOW.maxSampleNanos() / 1_000_000.0D,
                 WINDOW.slowSamples(), WINDOW.verySlowSamples(), WINDOW.severeSamples(), gameTimeDelta,

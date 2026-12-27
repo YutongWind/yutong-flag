@@ -5,8 +5,6 @@ import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Locale;
-
 /**
  * Opt-in server-side counters for the multiplayer investigation. It reports
  * only aggregate counts and timing, never player names, UUIDs or positions.
@@ -86,11 +84,7 @@ public final class ServerPerformanceProbe {
         long windowNanos = nowNanos - WINDOW.windowStartNanos();
         double seconds = windowNanos <= 0L ? 0.0D : windowNanos / 1_000_000_000.0D;
         double ticksPerSecond = seconds > 0.0D ? ticks / seconds : 0.0D;
-        LOGGER.info(String.format(Locale.ROOT,
-                "server window=%.2fs dedicated=%s players=%d directoryEntries=%d maxRenderDistance=%d "
-                        + "tickIntervals=%d tickRate=%.1f tickGapAvg=%.2fms tickGapMax=%.2fms slowGap>=60/100/250ms=%d/%d/%d "
-                        + "tickWorkCalls=%d tickWorkAvg=%.3fms tickWorkMax=%.3fms "
-                        + "viewTx upserts=%d removals=%d imageRequests=%d imageChunks=%d imageBytes=%d",
+        LOGGER.info(ProbeLogFormat.serverWindow(
                 seconds, current.isDedicatedServer(), current.getPlayerList().getPlayerCount(),
                 FlagDirectorySavedData.get(current).entries().size(), FlagConfig.maxRenderDistance(),
                 ticks, ticksPerSecond, WINDOW.averageSampleNanos() / 1_000_000.0D,
