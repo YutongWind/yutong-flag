@@ -23,8 +23,10 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // r15: uploads carry the staged appearance with the image; protocol 9 is not compatible with r14.
-    private static final String PROTOCOL = "9";
+    // 1.0.0-beta-r30: vanilla-tracked cloth only. This wire set is the r21 thirteen-packet
+    // protocol, without the r22+ far-view or render-settings packets. It is intentionally
+    // distinct from r21's 9 and the far-render line's 10–12.
+    private static final String PROTOCOL = "13";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;

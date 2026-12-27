@@ -969,7 +969,7 @@ public class FlagControlScreen extends Screen {
             graphics.drawString(this.font, prefix + visible, lx, y + 29, VALUE, false);
         }
         graphics.drawString(this.font, tr("gui.yutong_flag.state.activated") + ": "
-                + tr(this.snapshot.activated() ? "gui.yutong_flag.yes" : "gui.yutong_flag.no")
+                + tr(this.snapshot.activated() ? "gui.yutong_flag.activated" : "gui.yutong_flag.state.offline")
                 + "  |  " + tr("gui.yutong_flag.state.entity") + ": "
                 + tr(this.snapshot.hasEntity() ? "gui.yutong_flag.yes" : "gui.yutong_flag.no"),
                 lx, y + 43, this.snapshot.activated() ? OK_COLOR : MUTED, false);

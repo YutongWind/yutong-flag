@@ -2,7 +2,7 @@ package com.yutong.flag.logic;
 
 import com.yutong.flag.config.FlagConfig;
 
-/** Per-core edge rule. Power is sampled from the complete tower; it is never stored as state here. */
+/** Per-core edge rule for the combined core/base input; sampled power is never stored in this rule. */
 public record FlagRedstoneRule(Edge rising, Edge falling) {
     public static final FlagRedstoneRule NONE = new FlagRedstoneRule(Edge.NONE, Edge.NONE);
 

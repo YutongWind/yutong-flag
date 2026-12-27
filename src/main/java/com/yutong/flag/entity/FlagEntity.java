@@ -40,15 +40,6 @@ public class FlagEntity extends Entity {
     /** Start/total ticks of the current server plan, used only to describe interpolation to clients. */
     private double animationStartY; private int animationTotalTicks; private int animationRevision;
 
-    // Client-only visual sampling state. These fields never alter the authoritative entity position.
-    private boolean clientAnimationInitialized;
-    private int clientAnimationRevision;
-    private boolean clientAnimationMoving;
-    private double clientAnimationFromY;
-    private double clientAnimationToY;
-    private int clientAnimationTicks;
-    private long clientAnimationStartNanos;
-
     public FlagEntity(EntityType<?> type, Level level) {
         super(type, level);
         this.noPhysics = true;
@@ -66,6 +57,11 @@ public class FlagEntity extends Entity {
 
     public boolean isBoundTo(BlockPos pos) {
         return this.hasBinding && this.boundX == pos.getX() && this.boundY == pos.getY() && this.boundZ == pos.getZ();
+    }
+
+    /** The core position this visual belongs to, or null for an unbound/orphan entity. */
+    public @org.jetbrains.annotations.Nullable BlockPos getBoundPos() {
+        return this.hasBinding ? new BlockPos(this.boundX, this.boundY, this.boundZ) : null;
     }
     public double getTargetY() { return this.targetY; }
     public double getMoveSpeed() { return this.moveSpeed; }
@@ -139,36 +135,12 @@ public class FlagEntity extends Entity {
         this.entityData.set(DATA_ANIMATION_TICKS, this.animationTotalTicks);
     }
 
-    /** Client renderer only: exactly linear interpolation over the server-authorized plan. */
+    /**
+     * The rendered cloth uses the same vanilla position sample as its shadow.
+     * There is no separate wall-clock animation clock in this branch.
+     */
     public double getRenderY(float partialTicks) {
-        if (this.level() == null || !this.level().isClientSide) { return this.getY(); }
-        long now = System.nanoTime();
-        int syncedRevision = this.entityData.get(DATA_ANIMATION_REVISION);
-        if (!this.clientAnimationInitialized || this.clientAnimationRevision != syncedRevision) {
-            this.clientAnimationRevision = syncedRevision;
-            this.clientAnimationMoving = this.entityData.get(DATA_ANIMATION_MOVING);
-            double planStartY = Double.longBitsToDouble(this.entityData.get(DATA_ANIMATION_START_Y));
-            this.clientAnimationToY = Double.longBitsToDouble(this.entityData.get(DATA_ANIMATION_TARGET_Y));
-            this.clientAnimationTicks = this.entityData.get(DATA_ANIMATION_TICKS);
-            // Anchor at the authoritative position carried by the packet that
-            // introduced this revision. A player joining (or a tracker reload)
-            // can first observe a move halfway through; never replay its old start.
-            this.clientAnimationFromY = this.getY();
-            double plannedDistance = this.clientAnimationToY - planStartY;
-            if (this.clientAnimationMoving && this.clientAnimationTicks > 0
-                    && Double.isFinite(plannedDistance) && plannedDistance != 0.0D) {
-                double progress = (this.clientAnimationFromY - planStartY) / plannedDistance;
-                progress = Math.max(0.0D, Math.min(1.0D, progress));
-                this.clientAnimationTicks = (int) Math.round(this.clientAnimationTicks * (1.0D - progress));
-            }
-            this.clientAnimationStartNanos = now;
-            this.clientAnimationInitialized = true;
-        }
-        if (!this.clientAnimationMoving) { return this.clientAnimationToY; }
-        double elapsedTicks = (now - this.clientAnimationStartNanos)
-                / (1_000_000_000.0D / FlagMotion.TICKS_PER_SECOND);
-        return FlagMotion.sampleY(this.clientAnimationFromY, this.clientAnimationToY,
-                this.clientAnimationTicks, elapsedTicks);
+        return this.getPosition(partialTicks).y;
     }
 
     @Override
@@ -270,7 +242,7 @@ public class FlagEntity extends Entity {
     }
 
     @Override public AABB getBoundingBoxForCulling() { return this.visualBounds(); }
-    @Override public boolean shouldRenderAtSqrDistance(double distanceSqr) { return true; }
+    // Keep vanilla's distance/viewScale check and entity tracking; there is no forced far rendering.
     @Override public boolean canBeCollidedWith() { return false; }
     @Override public boolean isPushable() { return false; }
 }

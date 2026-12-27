@@ -10,7 +10,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 
 ## 主要功能
 
-- **自由搭建**：底座、特殊杆、加高杆和顶饰组成一座旗杆塔，用下界之星激活核心并生成旗面。
+- **放下核心就是一面旗**：只需放下“旗帜核心”（`flag_pole_special`）就会生成旗面，不需要下界之星、激活仪式或配套装饰。底座、普通杆身和顶饰是纯装饰，可自由摆放或拆除。
 - **PNG 旗面**：支持透明背景，保留原图宽高比；可调整三轴偏移、缩放、绕杆旋转、左右/上下镜像和迎风飘扬幅度。
 - **两套控制入口**：核心控制台与可绑定的远程控制盘共享权威状态，已提交的更改实时同步；未提交的输入保留为各自草稿。
 - **平滑升降和红石自动化**：旗面按距离和时间匀速移动，可为上升沿、下降沿分别设定向上、向下或停止。
@@ -25,11 +25,11 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 | Java | **17** |
 | 安装位置 | 客户端与服务端都要安装同一版本 |
 
-当前版本：`0.1.0-r21`，模组 ID `yutong_flag`。网络协议为 `9`，**客户端与服务端必须同时更新**，不要与旧协议版本混用。升级前请备份世界和 `config/yutong_flag/`。
+当前版本：`1.0.0-beta-r30`，模组 ID `yutong_flag`。这是从 r21 分出的原版渲染分支，网络协议为 `13`：保留核心独立生命周期、单旗去重与底座红石输入，不包含自定义远距旗面绘制、距离/LOD 或性能探针。**客户端与服务端必须同时使用 r30**，不要与 r21 或 r22–r29 混用。升级前请备份世界和 `config/yutong_flag/`。
 
 ## 安装与构建
 
-1. 把模组的 `yutong-flag-<版本>.jar` 放入客户端和服务端的 `mods/` 目录，并移除旧的 `yutong-flag` jar。
+1. 把模组的 `yutong-flag-<版本>.jar` 放入客户端和服务端的 `mods/` 目录，并移除其他版本的 `yutong-flag` jar。
 2. 启动专用服务器需同意 Minecraft EULA。仓库不提交二进制成品，可在本地构建；成品输出到 `build/libs/`。
 
 ```powershell
@@ -42,13 +42,15 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 ./gradlew build
 ```
 
-开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `0.1.0-r21` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
+开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `1.0.0-beta-r30` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
 
 ## 快速上手
 
-竖直摆放：**底座 `flag_base` → 特殊杆 `flag_pole_special` → 一根或多根加高杆 `flag_pole` → 顶饰 `flag_top`**。特殊杆必须紧贴底座上方，加高杆至少一根。
+直接把**旗帜核心**放在地上即可。旗面默认宽 1 格、高 1.5 格，从核心挂点向下悬挂；核心的放置朝向决定旗面展开方向。方块和物品均可从“雨桐的旗帜”创造页签取得。
 
-手持下界之星右键结构完整的未激活特殊杆即可激活：生存模式消耗一个下界之星，创造模式不消耗。旗面默认宽 1 格、高 1.5 格，位于特殊杆上方两格处并向下悬挂；特殊杆的放置朝向决定旗面展开方向。拆除塔体任意一段会解除绑定并清理这座系统。方块和物品均可从“雨桐的旗帜”创造页签取得。
+- **装饰不是系统零件**：旗杆基底（`flag_base`）、普通旗杆杆身（`flag_pole`）和旗杆顶饰（`flag_top`）可以拼成一座塔，也可以任意省略、摆放或拆除；它们不负责激活、维持、红石或清理系统。只有“旗帜核心”及其独立绑定的旗面属于系统。
+- **放下即生效**：核心放置、加载或由旧记录恢复时，会自动建立/恢复自己的系统标识和唯一旗面；重复的绑定视觉会被清理，一座核心只绘制一面布和一套阴影。
+- **拆除核心**：会结束该核心的系统，停止并移除其绑定旗面，释放名称和路由并清理该核心的规则。之后在同一坐标重新放置的是新系统，不会继承被拆核心的外观或绑定；旧控制盘也不会转而控制新系统。装饰块的拆装不会触发这些操作。
 
 ## 指令
 
@@ -74,18 +76,18 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 
 ## 图形界面与控制盘
 
-右键已激活的特殊杆打开核心控制台；右键绑定后的远程控制盘打开同一套界面。GUI 中的普通控制不需要 OP，**只有上传新 PNG 到服务端和 `/flag` 指令需要 OP**。非 OP 可选择并预览本地图片，但上传按钮不可用；应用服务端已有图片、清图、姿态、运动和红石控制不受影响。
+右键**旗帜核心本身**打开核心控制台；手持远程控制盘右键（按使用键）打开该盘绑定的控制台。只有直接点中核心时才能绑定或执行核心操作，底座、普通杆身和顶饰不充当控制入口。GUI 中的普通控制不需要 OP，**只有上传新 PNG 到服务端和 `/flag` 指令需要 OP**。非 OP 可选择并预览本地图片，但上传按钮不可用；应用服务端已有图片、清图、姿态、运动和红石控制不受影响。
 
 - **移动与姿态**：填写距离、时间与方向后提交；姿态、镜像和滑块值先保存在当前客户端草稿里，点相应应用按钮才提交，成功后同步到核心、控制盘和其他查看者。关闭再打开或刷新只读状态不会用服务端旧值覆盖未提交的草稿。
-- **添加本地 PNG**：点击右侧“添加本地 PNG…”，在系统文件对话框多选图片。只选择不会上传；点“上传并应用”才以 16 KiB 分块上传并显示进度。服务端校验权限、图片、姿态范围等全部通过后，才一次性应用图片与点击上传时捕获的姿态。失败保留候选供重试，不替换当前生效的旗面。PNG 要求真实有效、源文件默认不超过 8 MiB、宽高及总像素符合配置限制。
+- **添加本地 PNG**：点击右侧“添加本地 PNG…”，在系统文件对话框多选图片。只选择不会上传；点“上传并应用”才以 16 KiB 分块上传并显示进度。服务端校验权限、图片、姿态范围等全部通过后，才一次性应用图片与点击上传时捕获的姿态。失败保留候选供重试，不替换当前生效的旗面。PNG 要求真实有效、源文件默认不超过 8 MiB、宽高及总像素符合配置限制。若图片请求暂时未完成，客户端会保留重试机会，并在重新登录时清理上一会话的待处理请求。
 - **两个图库不要混淆**：本地图库只在当前客户端会话保存所选文件的路径与内存预览，按所选顺序轮换，不复制文件、不上传，也不写入服务端目录；重启客户端或下线后清空。“服务端图库”只列出经校验、规范化后按内容 SHA-256 命名的图片，应用时连同当前草稿姿态一起提交。
 - **清除图片**：丢弃本地暂存预览并退出本地预览，但保留本地图库中的路径，不删除电脑上的文件；如果当前旗面已有服务端图片，会同时清除服务端图片并保留外观变换。
-- **远程控制盘**：在创造页签取得，每件可独立绑定一座系统。手持控制盘 Shift＋右键已激活塔体的任意一段即可绑定，或在界面底部填写已有系统名称。控制盘绑定的是系统 UUID，改名后仍然跟随；目标被拆毁后不会转而控制同坐标的新系统。
-- **红石规则页**：每座核心的上升沿、下降沿可独立设为无动作、向上、向下或停止，移动动作可设置距离和时间。从底座到顶饰整座塔相邻六面的普通/直接信号取最大值，并读取底座正下方方块的输出。只有在零与非零之间切换才触发边沿；持续供电不会重复触发，读档或区块重载只记录基线。规则保存到核心 NBT，不依赖主界面的“应用”按钮。
+- **远程控制盘**：在创造页签取得，每件可独立绑定一座系统。手持控制盘 Shift＋右键**旗帜核心本身**即可绑定，或在界面底部填写已有系统名称。控制盘绑定的是系统 UUID，改名后仍然跟随；核心被拆后不会转而控制同坐标的新系统。
+- **红石规则页**：每座核心的上升沿、下降沿可独立设为无动作、向上、向下或停止，移动动作可设置距离和时间。核心读取自身六邻的普通/直接信号；只有紧贴核心正下方的是旗杆基底时，底座才额外贡献输入：底座自身六邻以及底座正下方方块朝上的普通/直接信号。两处各取最大值，再合并为一份信号，只经过一次零/非零边沿判定，不会因重复读取触发两次。持续供电不会重复触发，读档或区块重载只记录基线。普通杆身和顶饰即使通电也不参与；底座不在核心正下方时只是装饰。规则保存到核心 NBT，不依赖主界面的“应用”按钮。改变输入（包括拆下有信号的底座）可能改变电平并产生相应边沿。
 
 ## 配置与图库位置
 
-配置与图片目录位于 `config/yutong_flag/`；服务端配置为准。从 r17 起，Forge 生成的 19 项配置说明为中文（自动生成的 `#Range` 范围标签仍为英文）。已有 `config.toml` 可保留旧英文注释；如需中文，先备份自定义值、删除旧文件重新生成，再恢复自定义值。完整配置表见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+配置与图片目录位于 `config/yutong_flag/`；服务端配置为准。从 r17 起，Forge 生成的 19 项配置说明为中文（自动生成的 `#Range` 范围标签仍为英文）。本分支没有渲染距离、远景开关、LOD 或性能探针配置项。已有 `config.toml` 可保留旧英文注释；如需中文，先备份自定义值、删除旧文件重新生成，再恢复自定义值。完整配置表见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ```text
 config/yutong_flag/
@@ -99,10 +101,12 @@ config/yutong_flag/
 - 服务端最多保留 256 张规范图片；清除旗面或移出本地图库不会删除服务端缓存或管理员源文件。可随时删除自己确认不再需要的源文件，但建议先备份整个目录。
 - 客户端本地选图不会把任意本机路径、URL 或非 PNG 文件交给服务器应用；在单人或局域网中，各玩家仍以自己的客户端图库选择为准。
 
-## 兼容性与注意事项
+## 渲染、兼容性与注意事项
 
-- 仅面向 **Forge 1.20.1**；不要安装到 Fabric、NeoForge 或其他 Minecraft 版本。光影是否正确处理镂空旗面的阴影取决于光影包；本模组使用非透明的 alpha 裁切材质并保留实体阴影。
-- 每面旗的持久化状态属于核心方块实体；绑定的控制盘、图片、姿态、运动状态与红石规则都会随存档保存。区块未加载时不会强制加载或误删系统的持久化记录。
+- 仅面向 **Forge 1.20.1**；不要安装到 Fabric、NeoForge 或其他 Minecraft 版本。
+- **随原版实体管线绘制**：旗面是普通追踪的 `FlagEntity`，其形状、透明裁切、柔波与阴影由实体渲染器在游戏调用它时绘制。服务端实体追踪范围和客户端实体距离/视锥判断沿用 Minecraft/Forge 的原版逻辑，不重写投影或雾、不额外补画未追踪的旗面，也不会为远处旗帜强制加载区块。旗面仍保留随外观变化的保守视锥包围盒，避免大图或偏移旗面在视野边缘被错误剔除。
+- **光影与其他模组**：本模组使用非透明 alpha 裁切类型并提供实体阴影；光影或其他渲染模组是否、如何绘制旗面与阴影取决于它们自己的兼容处理。本分支没有针对 Distant Horizons、Embeddium、Oculus 等模组的专用远距通道；其可见范围仍由原版实体追踪、客户端设置及这些模组的行为共同决定。
+- 每面旗的持久化状态属于核心方块实体；绑定的控制盘、图片、姿态、运动状态与红石规则都会随存档保存。区块未加载时不会强制加载或误删系统的持久化记录；核心加载时按现有记录恢复，缺失记录的旧核心会按新核心规则建立系统。拆掉核心是明确的结束操作，不能依赖装饰块保留旗面。升级或测试前请备份世界。
 - 当前构建与自动测试结果、各版本功能与实机验证边界以 [DEVELOPMENT.md](DEVELOPMENT.md) 为准。遇到问题前先备份世界与配置；模组按“现状”提供，不对数据丢失或与其他模组/光影的兼容性作保证。
 
 ## 反馈渠道
@@ -127,7 +131,7 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 
 ### Features
 
-- **Build a flag tower** from a base, special pole, one or more pole extensions, and a top ornament. Activate the core to create the flag.
+- **One core is one flag**: placing a Flag Core (`flag_pole_special`) creates its cloth immediately. No Nether Star, activation ritual, or supporting decorations are required. The base, ordinary pole extensions, and finial are purely decorative and may be placed or removed freely.
 - **Custom PNG artwork** with transparency preserved and aspect ratio maintained. Adjust offsets, scale, rotation around the pole, horizontal/vertical UV mirroring, and wind-blown wave strength.
 - **Two synchronized consoles**: the core console and a bindable remote control panel edit the same committed state. Unsubmitted edits remain local to each open console.
 - **Smooth movement and redstone automation**: move uniformly by distance and time; configure separate rising-edge and falling-edge actions.
@@ -142,13 +146,17 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 | Java | **17** |
 | Installation | Install the **same version on both client and server** |
 
-Current version: `0.1.0-r21`, mod ID `yutong_flag`, network protocol `9`. Update client and server together; do not mix incompatible protocol versions. Back up your world and `config/yutong_flag/` before upgrading.
+Current version: `1.0.0-beta-r30`, mod ID `yutong_flag`, network protocol `13`. This is the vanilla-rendering branch forked from r21. It retains independent core lifecycles, single-cloth deduplication, and linked base redstone input; it does **not** include custom distant cloth rendering, distance limits/LOD, or performance probes. Use r30 on both client and server; do not mix it with r21 or r22–r29. Back up your world and `config/yutong_flag/` before upgrading.
 
-Place the mod JAR in the `mods/` directory on both sides and remove older `yutong-flag` JARs. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `0.1.0-r21` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
+Place the mod JAR in the `mods/` directory on both sides and remove other `yutong-flag` versions. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `1.0.0-beta-r30` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
 
 ### Quick start
 
-Stack vertically: **base (`flag_base`) → special pole (`flag_pole_special`) → one or more pole extensions (`flag_pole`) → top ornament (`flag_top`)**. The special pole must sit directly above the base. Right-click the complete, inactive special pole with a Nether Star: survival consumes one star, creative does not. The default flag is 1 block wide and 1.5 blocks tall, hanging downward from two blocks above the special pole. The special pole's placement direction determines which way the flag unfolds. Breaking any tower segment unbinds the system and clears it. Parts are available in the “Yutong's Flag” creative tab.
+Place a **Flag Core** in the world. The default cloth is 1 block wide and 1.5 blocks tall, hanging downward from the core's attachment point; the core's placement direction determines which way it unfolds. Parts are available in the “Yutong's Flag” creative tab.
+
+- **Decorations are not system parts**: the flagpole base (`flag_base`), ordinary pole extensions (`flag_pole`), and finial (`flag_top`) may form a tower or be omitted, placed, or removed independently. They never activate, sustain, power, or clean up a system. Only the Flag Core and its independently bound cloth belong to the system.
+- **Placing the core enables it**: placement, loading, or recovery from an existing record automatically establishes or restores its system identity and unique cloth. Duplicate bound visuals are cleaned up; one core draws only one cloth and one shadow.
+- **Breaking the core**: ends that core's system, stops and removes its bound cloth, releases its name and directory route, and clears that core's rules. A new core placed at the same position is a new system and does not inherit the old appearance or bindings; an old control panel will not switch to it. Breaking or placing decorations does not perform these actions.
 
 ### Commands
 
@@ -172,20 +180,22 @@ Movement advances uniformly on server ticks; defaults are at most 64 blocks and 
 
 ### GUI and remote control panel
 
-Right-click an activated special pole to open the core console, or right-click a bound remote panel for the same interface. Ordinary GUI controls do not require OP. **Only uploading new PNGs to the server and `/flag` commands require OP.** Non-OP players may choose and preview local images, but cannot upload; applying existing server images, clearing artwork, editing pose or motion, and configuring redstone remain available.
+Right-click the **Flag Core itself** to open its console, or use a remote control panel to open the console bound to that item. Only a direct hit on a core can bind or perform core actions; the base, ordinary pole extensions, and finial are not control points. Ordinary GUI controls do not require OP. **Only uploading new PNGs to the server and `/flag` commands require OP.** Non-OP players may choose and preview local images, but cannot upload; applying existing server images, clearing artwork, editing pose or motion, and configuring redstone remain available.
 
 - **Pose and movement**: draft values stay on the client until the corresponding apply button commits them. Successful changes synchronize to the core, bound panel, and other viewers. Reopening or receiving a read-only refresh does not overwrite unsubmitted drafts with older server values.
-- **Adding local PNGs**: click “Add local PNGs…” and select one or more files with the native dialog. Selecting a file sends nothing. Clicking “Upload and apply” sends it in 16 KiB chunks with progress. The server applies the image and the pose captured at click time together only after validating permission, image, and full pose limits. Failure keeps the candidate for retry without replacing the active flag. Images must be valid PNGs; defaults limit the source to 8 MiB and enforce dimension and pixel limits.
+- **Adding local PNGs**: click “Add local PNGs…” and select one or more files with the native dialog. Selecting a file sends nothing. Clicking “Upload and apply” sends it in 16 KiB chunks with progress. The server applies the image and the pose captured at click time together only after validating permission, image, and full pose limits. Failure keeps the candidate for retry without replacing the active flag. Images must be valid PNGs; defaults limit the source to 8 MiB and enforce dimension and pixel limits. If an image request temporarily cannot complete, the client keeps a retry opportunity; logging in again clears pending requests from the previous session.
 - **Two separate galleries**: the local gallery stores only paths and in-memory previews for the current client session, in selection order. It does not copy files, upload them, or write into the server directory, and clears after a client restart or disconnect. The server gallery exposes only validated, normalized images named by content SHA-256; applying one also submits the current pose draft.
 - **Clearing artwork**: discards the local staged preview and leaves the local gallery list, original files, and server gallery files untouched. If a server image is active, it also clears that image while preserving pose transforms.
-- **Remote panel**: obtain it from the creative tab; each item can bind independently to one system. Shift-right-click any part of an activated tower, or enter an existing system name at the bottom of its console. Binding stores the system UUID, so renaming keeps the link; if the old system is destroyed, the panel will not control a new system at the same coordinates.
-- **Redstone Rules page**: each core has independent rising-edge and falling-edge actions: none, up, down, or stop. Movement actions have distance and time settings. Input is the maximum ordinary/direct redstone signal across the six neighboring faces of every tower segment from base to top, plus upward signals from the block directly below the base. Only transitions between zero and nonzero trigger edges; sustained power does not retrigger, and loading/reloading records only a baseline. Rules persist in core NBT immediately.
+- **Remote panel**: obtain it from the creative tab; each item can bind independently to one system. Shift-right-click the **Flag Core itself**, or enter an existing system name at the bottom of its console. Binding stores the system UUID, so renaming keeps the link; if the old core is broken, the panel will not control a new system at the same coordinates.
+- **Redstone Rules page**: each core has independent rising-edge and falling-edge actions: none, up, down, or stop. Movement actions have distance and time settings. The core reads ordinary/direct signals on its own six neighboring faces. Only when the block directly below the core is the flagpole base does that base contribute additional input: its own six neighbors and the upward-facing ordinary/direct signal from the block directly below the base. Each source is reduced to its maximum; both are then merged into one signal and pass through one zero/nonzero edge detector, so overlapping inputs cannot retrigger an edge. Sustained power does not retrigger, and loading/reloading records only a baseline. Ordinary pole extensions and the finial never participate, even when powered; a base not directly underneath the core is only a decoration. Rules persist in core NBT immediately. Changing an input, including breaking a powered base, can change the level and cause the corresponding edge.
 
-### Configuration, galleries, and compatibility
+### Rendering, configuration, galleries, and compatibility
 
-Files live under `config/yutong_flag/`; the server configuration is authoritative. In r17 the 19 generated Forge configuration comments are Chinese; automatically generated `#Range` labels remain English. To regenerate comments, back up custom values, delete the old `config.toml`, let Forge regenerate it, then restore your values. `gallery/` holds optional administrator-provided `<source>.png` files and normalized `<sha256>.png` server cache files. An OP player imports a source in-game with `/flag gallery <source> [name]`; a dedicated server console cannot perform this local import. The source is retained while a normalized copy is separately stored, so seeing both files is expected. The local client gallery never copies into this directory. Default server cache capacity is 256 images; clearing flags or removing local entries never deletes server files.
+**Follow vanilla entity rendering.** The cloth is a normally tracked `FlagEntity`; its shape, alpha-cutout material, soft wave, and shadow are drawn by the entity renderer when the game calls it. Server entity tracking, client entity distance checks, and frustum culling follow Minecraft/Forge; the mod does not rewrite projection or fog, draw untracked flags, or force-load distant chunks. A conservative culling box still follows the flag's appearance so large or offset cloths are not incorrectly rejected at the edge of the view. Shader packs and other rendering mods decide how they handle the cutout mesh and its shadow. This branch has no dedicated distant channel for Distant Horizons, Embeddium, Oculus, or similar mods; visibility remains governed by vanilla tracking, client settings, and those mods' own behavior.
 
-The mod targets **Forge 1.20.1** only, not Fabric, NeoForge, or other Minecraft versions. Persistent system state belongs to the core block entity and survives chunk unloads without force-loading. Whether a shader pack handles the cutout mesh correctly in its shadow pass depends on the pack; the mod retains non-translucent alpha-cutout rendering and normal entity shadows. See [DEVELOPMENT.md](DEVELOPMENT.md) for test coverage and per-release verification boundaries. This is **not** an open-source license: see below.
+Files live under `config/yutong_flag/`; the server configuration is authoritative. In r17 the 19 generated Forge configuration comments are Chinese; automatically generated `#Range` labels remain English. This branch adds no render-distance, distant-render switch, LOD, or performance-probe options. To regenerate comments, back up custom values, delete the old `config.toml`, let Forge regenerate it, then restore your values. `gallery/` holds optional administrator-provided `<source>.png` files and normalized `<sha256>.png` server cache files. An OP player imports a source in-game with `/flag gallery <source> [name]`; a dedicated server console cannot perform this local import. The source is retained while a normalized copy is separately stored, so seeing both files is expected. The local client gallery never copies into this directory. Default server cache capacity is 256 images; clearing flags or removing local entries never deletes server files.
+
+The mod targets **Forge 1.20.1** only, not Fabric, NeoForge, or other Minecraft versions. Persistent system state belongs to the core block entity and survives chunk unloads without force-loading. On load, a core with an existing record restores it; an old core without a record is established as a new system. Breaking a core deliberately ends it, so decorations cannot be relied on to preserve the flag. Back up worlds before upgrades or tests. Whether a shader pack handles the cutout mesh correctly in its shadow pass depends on the pack; the mod retains non-translucent alpha-cutout rendering and normal entity shadows. See [DEVELOPMENT.md](DEVELOPMENT.md) for test coverage and per-release verification boundaries. This is **not** an open-source license: see below.
 
 ### Feedback
 

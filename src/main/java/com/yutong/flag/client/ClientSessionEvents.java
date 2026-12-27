@@ -6,7 +6,7 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Disconnect cleanup for client-only console drafts and the cached gallery ordering. */
+/** Session cleanup for client-only drafts and textures whose requests belonged to the previous server. */
 @Mod.EventBusSubscriber(modid = YutongFlag.MODID, value = Dist.CLIENT,
         bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class ClientSessionEvents {
@@ -15,5 +15,11 @@ public final class ClientSessionEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         FlagControlScreen.clearSessionState();
+        ClientImageCache.clearPendingRequests();
+    }
+
+    @SubscribeEvent
+    public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        ClientImageCache.clearPendingRequests();
     }
 }

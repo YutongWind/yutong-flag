@@ -18,10 +18,8 @@ import java.io.ByteArrayOutputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Render-thread owned registry of server-sanitised PNG textures and chunk downloads. */
@@ -31,9 +29,11 @@ public final class ClientImageCache {
     public static final int CHUNK_BYTES = 16384;
     private static final int MAX_TRANSFER = 64 * 1024 * 1024;
     private static final Pattern ID = Pattern.compile("[0-9a-f]{64}");
+    private static final long REQUEST_RETRY_NANOS = 5_000_000_000L;
     private static final Map<String, TrackedTexture> TEXTURES = new HashMap<>();
     private static final Map<String, Download> DOWNLOADS = new HashMap<>();
-    private static final Set<String> REQUESTED = new HashSet<>();
+    /** Last request/activity time. A dropped rate-limited read is retried without blocking remote flags forever. */
+    private static final Map<String, Long> REQUESTED = new HashMap<>();
 
     private ClientImageCache() {
     }
@@ -45,18 +45,33 @@ public final class ClientImageCache {
         final int total;
         final List<byte[]> chunks = new ArrayList<>();
         int bytes;
+        long lastActivityNanos;
 
-        Download(int total) {
+        Download(int total, long now) {
             this.total = total;
+            this.lastActivityNanos = now;
         }
     }
 
     public static TrackedTexture get(String id) {
         TrackedTexture texture = TEXTURES.get(id);
-        if (texture == null && ID.matcher(id).matches() && REQUESTED.add(id)) {
-            ModNetwork.requestImage(new ImageRequestPacket(id));
+        if (texture == null && ID.matcher(id).matches()) {
+            Download download = DOWNLOADS.get(id);
+            long now = System.nanoTime();
+            long since = download != null ? now - download.lastActivityNanos
+                    : REQUESTED.containsKey(id) ? now - REQUESTED.get(id) : Long.MAX_VALUE;
+            if (since >= REQUEST_RETRY_NANOS) {
+                DOWNLOADS.remove(id);
+                REQUESTED.put(id, now);
+                ModNetwork.requestImage(new ImageRequestPacket(id));
+            }
         }
         return texture;
+    }
+
+    public static void clearPendingRequests() {
+        DOWNLOADS.clear();
+        REQUESTED.clear();
     }
 
     public static boolean has(String id) {
@@ -77,7 +92,7 @@ public final class ClientImageCache {
         }
         Download download = DOWNLOADS.get(id);
         if (download == null) {
-            download = new Download(packet.total());
+            download = new Download(packet.total(), System.nanoTime());
             DOWNLOADS.put(id, download);
         }
         if (download.total != packet.total() || packet.index() != download.chunks.size()
@@ -87,6 +102,7 @@ public final class ClientImageCache {
         }
         download.chunks.add(packet.data());
         download.bytes += packet.data().length;
+        download.lastActivityNanos = System.nanoTime();
         if (download.chunks.size() == download.total) {
             try {
                 ByteArrayOutputStream joined = new ByteArrayOutputStream(download.bytes);
@@ -103,6 +119,7 @@ public final class ClientImageCache {
                 }
                 register(id, image);
                 DOWNLOADS.remove(id);
+                REQUESTED.remove(id);
             } catch (Exception exception) {
                 fail(id);
             }

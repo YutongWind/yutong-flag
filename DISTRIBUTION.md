@@ -14,7 +14,7 @@
 | GitHub 地址 | [YutongWind/yutong-flag](https://github.com/YutongWind/yutong-flag) |
 | 许可 | [个人使用许可 1.0](LICENSE)（仅限个人、非商业使用；修改与服务器部署须获授权） |
 | 适用环境 | Minecraft Java Edition 1.20.1 · Forge 47.4.0 及以上 |
-| 当前版本 | `0.1.0-r21` |
+| 当前版本 | `1.0.0-beta-r30` |
 
 ## 简介
 
@@ -22,17 +22,17 @@
 
 ## 详细介绍
 
-雨桐的旗帜把原版只能贴墙、做装饰的旗帜，变成了一面真正能升起、能展开、能用自己的图片表达风格的旗。
+雨桐的旗帜把只能静态装饰的旗帜，变成一面真正能升起、能展开、能用自己的图片表达风格的旗。
 
-它提供四段独立的旗杆部件：底座、带绞盘的特殊杆身、可自由叠加的加高杆和顶饰。把它们按顺序搭成一座完整的旗塔，再用手里的下界之星点亮绞盘，旗面就会从杆上展开并自动绑定到这座旗杆。旗杆还可以加高，让同一面旗在更高的天空下飘起来。
+**1.0.0-beta-r30 的原版渲染分支从 r21 分出。** 它保留 r23 的核心独立系统与单面旗布修复，以及 r24 的底座联动红石输入；不包含 r22 引入并延续至 r29 的自定义远距旗面绘制、跨维度补画、渲染距离与 LOD，也不加入性能诊断探针。旗面只通过原版实体追踪交给实体渲染器，接受原版距离和视锥判断，不重写相机投影或雾，也不为远处旗面强制加载区块。
 
-每面旗都有自己的控制台。右键已激活的绞盘，就能在界面里设置图片、位置、缩放、方向和翻转，也可以让旗面沿旗杆匀速升起、停在任意高度或一键回到默认位置。旗面不只是换一张画：它像一片真正悬挂在风中的布，紧贴杆的一侧被牢牢固定，柔和起伏从杆边一路传向自由端。飘扬的强弱有四档可选，从完全静止到迎风起伏，让画面保留安静或动感。
+现在放下“旗帜核心”就会自动建立系统并生成旗面，不再需要下界之星或激活仪式。底座、普通杆身和顶饰都是纯装饰，可以随意摆放、缺省或拆除，不参与激活、维持、红石或清理；系统只认核心及其独立绑定的旗面。放下或加载核心时自动恢复已有记录并确保只保留一面旗布和一套阴影，重复的绑定视觉会被清理。拆掉核心会结束系统、停止并移除旗面、释放名称和路由并清理规则，装饰块的拆装不会影响系统。
 
-你还可以像使用系统文件管理器一样，一次选择多张本地 PNG，加入本次客户端会话的本地图库并在游戏里预览、轮换或移出条目；本地列表不会复制文件或擅自上传。只有点击“上传并应用”才会把选中的原图分块发送给服务端，并同时提交当时草稿里的完整姿态、镜像与飘扬幅度，成功后在核心控制台和绑定的控制盘上一起生效。规范化保存会保留透明通道，用柔和或镂空的图案装饰你的基地；服务端共享图库有自己的列表，供服务器里的其他旗帜选用，管理员也可以把图片放入服务端目录导入。控制台会记住你还未提交的输入，拆掉旗杆时对应的旗面与名称也会被妥善清理。Windows 上使用资源管理器式多文件选择器，其他平台使用相应的原生或备用多选窗口；控制台会随较小的显示逻辑分辨率整体适配，透明镂空的旗面以非透明裁切实体参与渲染和投影，让它在光影中也像一面真正悬在空中的布。
+每面旗都有自己的控制台。右键核心本身，就能设置透明 PNG 图片、位置、等比缩放、旋转、镜像和四档飘扬幅度，也可以让旗面沿旗杆匀速升降、停止或复位。旗布一侧固定在杆上，柔波从杆侧向自由端展开；透明区域采用 alpha 裁切实体绘制，并保留普通实体投影，具体阴影表现仍由客户端与光影实现决定。
 
-每一座旗塔都有自己独立的旗帜数据和红石规则。你可以在控制台里配置红石上升沿、下降沿分别触发向上、向下、停止或无动作，移动距离与时长也可各自设置；底座、核心、加高杆和顶饰任一处接入信号都有效，底座正下方紧贴的红石线或电源也能单独驱动。远程控制盘可以绑定一座旗塔：对已激活塔体的任意部件 Shift+右键，或在界面里填写名称即可绑定，之后拿着它右键就能打开同一套控制台、查看图库与控制红石。核心与绑定控制盘显示同一系统的已提交数据，任一边成功提交后会同步到另一边及其他查看者。想给旗塔换个名字，也不必离开主界面：点击系统名旁的“改名”即可。服务端配置文件的 19 项说明也已中文化，方便按说明调整移动、权限、图片和飘扬幅度等限制。
+你还可以一次选择多张本地 PNG，加入本次客户端会话的本地图库并在游戏内预览、轮换或移出条目；本地列表不复制文件或擅自上传。只有点击“上传并应用”才会把图片分块发给服务端，并同时提交当时草稿里的姿态、镜像与飘扬幅度。服务端共享图库有自己的列表，管理员也可以把图片放入服务端目录导入。若图片请求暂时未完成，客户端会保留重试机会；重新登录会清除上一会话待处理的请求。远程控制盘需直接对着核心 Shift＋右键绑定，或按有效名称绑定，再持盘使用即可打开同一套控制台。核心改名后绑定仍跟随，旧核心被拆后不会误控同坐标的新系统。
 
-从安静的单人宅邸到有同伴共享的服务器，希望这面会呼吸的旗帜，让你的建筑多一阵自己的风。
+红石自动化也按核心管理。核心读取自身六邻的普通/直接信号；当且仅当底座紧贴核心正下方时，底座还贡献自身六邻及正下方朝上的信号。两处各取最大后合并为一份，只做一次边沿判定；杆身和顶饰即使通电也不会参与。上升沿与下降沿可分别设为无动作、向上、向下或停止，并设置移动距离与时长；持续供电不会反复触发。服务端配置仍为 19 项中文说明，本分支没有新增渲染距离、性能探针或其他配置项。
 
 ## English listing
 
@@ -41,13 +41,13 @@
 **Author:** YuTong_wind<br>
 **Tagline:** A fresh, animated take on Minecraft banners. Put down the vanilla banners!
 
-**About:** Yutong's Flag turns decoration into a living centerpiece. Build a flagpole from a base, a winch section, stackable shaft extensions and a finial, then activate the winch with a Nether Star to raise a flag of your own. Open the in-game console to choose multiple local PNG files through a standard multi-select file dialog, preview and cycle them in a separate session-only local gallery, and upload only when you press Upload & Apply. Tune the image's offset, rotation, scale, mirroring and flutter strength, and move the flag smoothly up or down the pole. The fabric billows in a soft wave from its fixed hoist edge to the free edge, with four selectable flutter levels. A successful upload commits the captured appearance together with the image, and the core console and a bound control panel show the same committed state. The console scales to fit smaller logical resolutions, and the alpha-cutout flag surface renders as a non-translucent entity so supported shaders can cast its shadow. Each core keeps its own flag data and redstone rules, and administrators can keep a separate shared server gallery. Configure rising- and falling-edge actions for redstone power at any tower section, including directly below the base, and rename a system without leaving its main screen.
+**About:** Yutong's Flag turns decoration into a living centerpiece. Version 1.0.0-beta-r30 is a vanilla-rendering branch forked from r21. Placing a Flag Core creates its flag immediately: no Nether Star, activation ritual, or surrounding tower is needed. The base, ordinary pole extensions, and finial are optional decorations that never activate, sustain, power, or clean up the system. Loading a core restores its existing record and keeps one cloth and shadow; breaking the core ends its system, stops and removes its bound cloth, releases its name and route, and clears its rules. Customize each flag with transparent PNG artwork, offsets, uniform scale, rotation, mirroring, and four wind strengths, then move it smoothly up or down. The console scales to fit smaller logical resolutions; the alpha-cutout cloth uses normal entity rendering and shadowing, with shader-pack appearance determined by the pack. Pick multiple local PNGs for a separate session-only gallery, preview and cycle them, and upload only when you press Upload & Apply; a successful upload commits the captured pose together with the image. A remote panel binds directly to a core by Shift-right-click or by an existing name and opens the same committed state. Each core has independent rising- and falling-edge redstone rules. It reads its own six neighboring faces; only a base directly underneath contributes its six neighbors and the upward signal from below itself. The two sources are reduced to their maxima and merged into one signal with one edge detector. Ordinary pole extensions and the finial never participate, even when powered. This branch excludes the custom distant-render pass, distance/LOD features, and diagnostic probes from the later rendering line. The server still exposes the same 19 Chinese-commented configuration entries.
 
 ## 游戏内与元数据
 
 - Forge 模组显示名：`Yutong's Flag`（Forge 1.20.1 的 `mods.toml` 显示名字段不随客户端语言切换；中文客户端中，模组控制台标题、独立创造物品栏名称与相关界面显示“雨桐的旗帜”，英文客户端显示 `Yutong's Flag`）。
 - 控制台标题：中文“雨桐的旗帜 · 控制台”，英文 `Yutong's Flag · Control Console`。
 - 独立创造物品栏：中文“雨桐的旗帜”，英文 `Yutong's Flag`。
-- `modId` 与全部资源命名空间保持 `yutong_flag`；发布文件名 `yutong-flag-0.1.0-r21.jar` 是归档名，不是模组 ID。r21 网络协议仍为 `9`，配置键、默认值、行为和存档均不变，推荐客户端与服务端同时使用 r21。
+- `modId` 与全部资源命名空间保持 `yutong_flag`；当前发布文件名 `yutong-flag-1.0.0-beta-r30.jar`，不是模组 ID。r30 网络协议为 `13`（保留 r21 的 13 种数据包，不注册远距或渲染设置包）；它刻意区别于 r21 的协议 `9` 和远距线的 `10`–`12`，不兼容 r21 或 r22–r29，客户端与服务端须同时使用 r30。19 项配置键及默认值、核心 NBT 字段与图库格式沿用，不包含新增渲染配置、探针或自动上传遥测。
 - 作者署名、邮箱与简介用于发布资料；Forge 元数据包含作者 `YuTong_wind`、英文简介，以及 `displayURL="https://github.com/YutongWind/yutong-flag"` 和 `issueTrackerURL="https://github.com/YutongWind/yutong-flag/issues"`。游戏内模组列表的项目页面与问题反馈入口分别打开仓库主页和 Issues 页面，不包含自动更新检查或后台上传。
 - 授权以 [LICENSE](LICENSE) 全文为准，不使用 MIT 或其它开源许可。

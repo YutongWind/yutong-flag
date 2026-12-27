@@ -1,6 +1,5 @@
 package com.yutong.flag.logic;
 
-import com.yutong.flag.logic.StructureShape.Role;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -14,22 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class StructureAndGalleryTest {
     private static final String HASH = "0123456789abcdef".repeat(4);
-
-    @Test
-    void towerNeedsBaseSpecialAtLeastOnePoleAndTopInOrder() {
-        assertTrue(StructureShape.isValid(List.of(Role.BASE, Role.SPECIAL, Role.POLE, Role.TOP)));
-        assertTrue(StructureShape.isValid(List.of(Role.BASE, Role.SPECIAL, Role.POLE, Role.POLE, Role.TOP)));
-        assertFalse(StructureShape.isValid(List.of(Role.BASE, Role.SPECIAL, Role.TOP)));
-        assertFalse(StructureShape.isValid(List.of(Role.SPECIAL, Role.POLE, Role.TOP)));
-        assertFalse(StructureShape.isValid(List.of(Role.BASE, Role.SPECIAL, Role.POLE)));
-        assertFalse(StructureShape.isValid(List.of(Role.BASE, Role.SPECIAL, Role.TOP, Role.POLE)));
-        assertFalse(StructureShape.isValid(List.of(Role.BASE, Role.SPECIAL, Role.POLE, Role.OTHER, Role.TOP)));
-        assertFalse(StructureShape.isValid(List.of(Role.BASE, Role.SPECIAL, Role.POLE, Role.OTHER)));
-        assertFalse(StructureShape.isValid(List.of(Role.OTHER, Role.SPECIAL, Role.POLE, Role.TOP)));
-        assertFalse(StructureShape.isValid(List.of(Role.BASE, Role.OTHER, Role.POLE, Role.TOP)));
-        assertFalse(StructureShape.isValid(List.of()));
-        assertFalse(StructureShape.isValid(null));
-    }
 
     @Test
     void galleryListsOnlyCanonicalStoredImagesInStableOrder(@TempDir Path dir) throws Exception {

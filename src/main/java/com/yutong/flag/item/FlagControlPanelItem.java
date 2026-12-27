@@ -7,7 +7,6 @@ import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.network.ModNetwork;
 import com.yutong.flag.network.OpenControlGuiPacket;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,8 +19,6 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -63,7 +60,7 @@ public final class FlagControlPanelItem extends Item {
         return true;
     }
 
-    /** Shift-right-click any tower piece to bind this held panel to its active core. */
+    /** Shift-right-click the core itself to bind this held panel. Decorative parts do nothing. */
     @Override
     public InteractionResult useOn(UseOnContext context) {
         Player player = context.getPlayer();
@@ -72,36 +69,12 @@ public final class FlagControlPanelItem extends Item {
                 || !(player instanceof ServerPlayer serverPlayer)) {
             return InteractionResult.SUCCESS;
         }
-        SpecialFlagBlockEntity core = findCore(level, context.getClickedPos());
-        if (core == null || !core.isActivated() || core.getRecord() == null
+        if (!(level.getBlockEntity(context.getClickedPos()) instanceof SpecialFlagBlockEntity core)
+                || !core.isActivated() || core.getRecord() == null
                 || !FlagService.isCoreStillValid(level, core.getBlockPos(), core)) {
             return InteractionResult.FAIL;
         }
         return bindToCore(serverPlayer, context.getHand(), core.getRecord()) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
-    }
-
-    /** Walk only through contiguous parts of a tower; unrelated blocks never resolve to a core. */
-    @Nullable
-    private static SpecialFlagBlockEntity findCore(net.minecraft.server.level.ServerLevel level, BlockPos clicked) {
-        BlockEntity direct = level.getBlockEntity(clicked);
-        if (direct instanceof SpecialFlagBlockEntity pole) { return pole; }
-        BlockState clickedState = level.getBlockState(clicked);
-        boolean base = clickedState.is(com.yutong.flag.registry.ModBlocks.FLAG_BASE.get());
-        boolean pole = clickedState.is(com.yutong.flag.registry.ModBlocks.FLAG_POLE.get());
-        boolean top = clickedState.is(com.yutong.flag.registry.ModBlocks.FLAG_TOP.get());
-        if (!base && !pole && !top) { return null; }
-        BlockPos cursor = clicked;
-        if (top) { cursor = cursor.below(); }
-        if (top || pole) {
-            while (level.getBlockState(cursor).is(com.yutong.flag.registry.ModBlocks.FLAG_POLE.get())) {
-                cursor = cursor.below();
-            }
-        }
-        BlockEntity candidate = level.getBlockEntity(cursor);
-        if (!(candidate instanceof SpecialFlagBlockEntity core)) { return null; }
-        // For a base click the only allowed relative position is directly below the core.
-        if (base && !clicked.equals(core.getBlockPos().below())) { return null; }
-        return core;
     }
 
     @Override

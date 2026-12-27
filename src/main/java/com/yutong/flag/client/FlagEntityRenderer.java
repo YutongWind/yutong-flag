@@ -7,7 +7,10 @@ import com.yutong.flag.YutongFlag;
 import com.yutong.flag.entity.FlagEntity;
 import com.yutong.flag.logic.FlagSoftWave;
 import com.yutong.flag.logic.FlagSymmetry;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Direction;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -21,7 +24,8 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
 /**
- * Alpha-cutout, non-translucent flag surface with a free rigid transform and a client-only soft wave.
+ * Alpha-cutout, non-translucent flag surface rendered only through vanilla entity rendering.
+ * Exactly one live bound entity (the lowest entity id) may draw the cloth and shadow.
  * Geometry is born in the mast frame: +X flies toward the player's right hand,
  * +Y is the mast's up axis and +Z faces the player who placed the core. The
  * origin is the hoist's top attachment on the mast axis. Wave samples are
@@ -44,6 +48,10 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
     @Override
     public void render(FlagEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource buffers, int packedLight) {
+        BlockPos bound = entity.getBoundPos();
+        if (bound == null || !isCanonical(entity, bound)) {
+            return;
+        }
         String imageId = entity.getImageId();
         ResourceLocation texture;
         float width;
@@ -103,6 +111,23 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         }
         poseStack.popPose();
         super.render(entity, entityYaw, partialTicks, poseStack, buffers, packedLight);
+    }
+
+    /**
+     * Select one owner from the client's loaded entity list. Rendering a duplicate is
+     * never allowed to contribute a second cloth or shadow in vanilla's entity pass.
+     */
+    private static boolean isCanonical(FlagEntity entity, BlockPos bound) {
+        if (!(entity.level() instanceof ClientLevel level) || !entity.isAlive()) {
+            return false;
+        }
+        int owner = Integer.MAX_VALUE;
+        for (Entity candidate : level.entitiesForRendering()) {
+            if (candidate.isAlive() && candidate instanceof FlagEntity flag && flag.isBoundTo(bound)) {
+                owner = Math.min(owner, flag.getId());
+            }
+        }
+        return entity.getId() == owner;
     }
 
     private int vertexAt(int col, int row) {
