@@ -64,7 +64,9 @@ class FlagEntitySyncContractTest {
             }
         }
         assertEquals(ACCESSOR, fields.get("DATA_BOUND_POS"), "the guard must read a synced entity accessor");
+        assertEquals(ACCESSOR, fields.get("DATA_VISIBLE"), "visibility must be an entity data accessor, not server-only state");
         assertFalse(fields.containsKey("hasBinding"), "a server-only binding flag hides the client cloth");
+        assertFalse(fields.containsKey("visible"), "client rendering must not depend on a non-synced shadow field");
         assertFalse(fields.containsKey("boundX"));
         assertFalse(fields.containsKey("boundY"));
         assertFalse(fields.containsKey("boundZ"));

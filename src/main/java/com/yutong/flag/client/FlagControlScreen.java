@@ -52,6 +52,12 @@ import org.lwjgl.glfw.GLFW;
  */
 @OnlyIn(Dist.CLIENT)
 public class FlagControlScreen extends Screen {
+    /** Keep the integrated server ticking so console actions execute while this screen is open. */
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
     private static final int PANEL_W = 600;
     private static final int PANEL_H = 384;
     private static final int BG = 0xF0131D2B;
@@ -107,6 +113,7 @@ public class FlagControlScreen extends Screen {
     private Button applyWaveButton;
     private Button mirrorHorizontalButton;
     private Button mirrorVerticalButton;
+    private Button visibilityButton;
     private byte[] localPngBytes;
     private boolean hasLocalPreview;
     private boolean showingLocalPreview;
@@ -373,6 +380,8 @@ public class FlagControlScreen extends Screen {
             this.draft.toggleMirrorVertical();
             this.updateControls();
         });
+        this.visibilityButton = addButton(x + 14, y + 280, 112, 18, "gui.yutong_flag.show",
+                b -> sendAction(this.snapshot.visible() ? FlagAction.HIDE : FlagAction.SHOW));
 
         this.chooseLocalButton = addButton(rx, y + 250, 160, 18, "gui.yutong_flag.choose_local",
                 b -> chooseLocalImages());
@@ -518,6 +527,9 @@ public class FlagControlScreen extends Screen {
         this.applyWaveButton.active = writable;
         this.mirrorHorizontalButton.active = writable;
         this.mirrorVerticalButton.active = writable;
+        this.visibilityButton.active = writable;
+        this.visibilityButton.setMessage(Component.translatable(this.snapshot.visible()
+                ? "gui.yutong_flag.hide" : "gui.yutong_flag.show"));
         this.mirrorHorizontalButton.setMessage(Component.translatable(this.draft.mirrorsHorizontal()
                 ? "gui.yutong_flag.mirror_h.on" : "gui.yutong_flag.mirror_h.off"));
         this.mirrorVerticalButton.setMessage(Component.translatable(this.draft.mirrorsVertical()
@@ -637,7 +649,7 @@ public class FlagControlScreen extends Screen {
             this.lastResult = RequestResult.INVALID_PARAMS;
             return;
         }
-        sendStyle(this.snapshot.imageId(), transform);
+        sendStyle(this.snapshot.imageId(), transform, false);
     }
 
     private void applyGalleryImage() {
@@ -650,7 +662,7 @@ public class FlagControlScreen extends Screen {
             this.lastResult = RequestResult.INVALID_PARAMS;
             return;
         }
-        sendStyle(selected, transform);
+        sendStyle(selected, transform, true);
     }
 
     /** Only the flutter strength changes; the server keeps the stored pose, mirrors and image. */
@@ -661,7 +673,7 @@ public class FlagControlScreen extends Screen {
             this.updateControls();
             return;
         }
-        sendStyle(this.snapshot.imageId(), this.snapshot.transform().withWaveAmplitude(amplitude));
+        sendStyle(this.snapshot.imageId(), this.snapshot.transform().withWaveAmplitude(amplitude), false);
     }
 
     private void cycleGallery() {
@@ -702,14 +714,14 @@ public class FlagControlScreen extends Screen {
         this.stageLocalPreview(loaded);
     }
 
-    private void sendStyle(String imageId, FlagTransform transform) {
+    private void sendStyle(String imageId, FlagTransform transform, boolean appliesImage) {
         // A staged local file is a separate, unsent choice. Submitting a style discards
         // that preview, but never resets any typed numeric/mirror setting.
         this.dropStagedLocal();
         this.draft.setPreviewGallery(false);
         ModNetwork.sendStyleToServer(new FlagStylePacket(this.target, imageId, transform.offsetX(),
                 transform.offsetY(), transform.offsetZ(), transform.scale(), transform.yaw(),
-                transform.pitch(), transform.roll(), transform.waveAmplitude(), transform.symmetry()));
+                transform.pitch(), transform.roll(), transform.waveAmplitude(), transform.symmetry(), appliesImage));
     }
 
     private void chooseLocalImages() {
@@ -844,7 +856,7 @@ public class FlagControlScreen extends Screen {
             if (transform == null) {
                 this.lastResult = RequestResult.INVALID_PARAMS;
             } else {
-                this.sendStyle("", transform);
+                this.sendStyle("", transform, false);
             }
         } else {
             this.lastResult = RequestResult.OK;
@@ -993,6 +1005,9 @@ public class FlagControlScreen extends Screen {
         graphics.drawString(this.font, selectedAmount, lx + 224 - this.font.width(selectedAmount),
                 y + 178, this.writable() ? VALUE : MUTED, false);
         graphics.drawString(this.font, this.panelHand >= 0 ? panelStateHint() : tr("gui.yutong_flag.wave_hint"), lx, y + 262, MUTED, false);
+        String visibility = tr("gui.yutong_flag.state.visibility") + ": "
+                + tr(this.snapshot.visible() ? "gui.yutong_flag.visible" : "gui.yutong_flag.hidden");
+        graphics.drawString(this.font, visibility, x + 132, y + 285, this.snapshot.visible() ? OK_COLOR : MUTED, false);
 
         int rx = x + 252;
         label(graphics, rx, y + 176, "gui.yutong_flag.offset");

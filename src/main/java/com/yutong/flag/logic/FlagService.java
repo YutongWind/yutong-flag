@@ -171,6 +171,13 @@ public final class FlagService {
         Access access = authorize(player, target);
         if (access.result() != RequestResult.OK) { return access.result(); }
         if (action == FlagAction.REQUEST_STATE) { return RequestResult.OK; }
+        if (action.isVisibility()) {
+            access.record().setVisible(action == FlagAction.SHOW);
+            access.pole().setRecord(access.record());
+            syncEntity(access.level(), access.record());
+            notifyViewers(access.level(), target.pos(), player);
+            return RequestResult.OK;
+        }
         RequestResult result = applyMotion(access.level(), access.record(), action, distance, time);
         if (result == RequestResult.OK) {
             if (action.isMove()) { access.pole().setMotionInputs(distance, time, action == FlagAction.MOVE_UP); }
@@ -220,6 +227,13 @@ public final class FlagService {
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
         Access target = resolve(player.server, name);
         if (target.result() != RequestResult.OK) { return target.result(); }
+        if (action.isVisibility()) {
+            target.record().setVisible(action == FlagAction.SHOW);
+            target.pole().setRecord(target.record());
+            syncEntity(target.level(), target.record());
+            notifyViewers(target.level(), target.record().pole(), player);
+            return RequestResult.OK;
+        }
         RequestResult result = applyMotion(target.level(), target.record(), action, distance, time);
         if (result == RequestResult.OK) {
             if (action.isMove()) { target.pole().setMotionInputs(distance, time, action == FlagAction.MOVE_UP); }
@@ -248,6 +262,16 @@ public final class FlagService {
     /** Unified full appearance update from a core GUI or an authenticated remote panel. */
     public static RequestResult applyStyle(ServerPlayer player, ControlTarget target, String imageId, float ox, float oy, float oz,
                                            float scale, float yaw, float pitch, float roll, float waveAmplitude, FlagSymmetry symmetry) {
+        return applyStyle(player, target, imageId, ox, oy, oz, scale, yaw, pitch, roll, waveAmplitude, symmetry, false);
+    }
+
+    /**
+     * @param appliesImage true only for an explicit gallery/image application. Pose,
+     * mirror and wave edits keep a hidden flag hidden.
+     */
+    public static RequestResult applyStyle(ServerPlayer player, ControlTarget target, String imageId, float ox, float oy, float oz,
+                                           float scale, float yaw, float pitch, float roll, float waveAmplitude, FlagSymmetry symmetry,
+                                           boolean appliesImage) {
         if (!validPlayer(player) || target == null || imageId == null || symmetry == null) { return RequestResult.INVALID_PARAMS; }
         if (!rate(player, "style " + target.pos())) { return RequestResult.RATE_LIMITED; }
         Access access = authorize(player, target);
@@ -258,6 +282,7 @@ public final class FlagService {
         FlagRecord record = access.record();
         float limit = (float) FlagConfig.maxRotation();
         record.setImageId(imageId);
+        record.setVisible(FlagVisibility.afterImageApplication(record.isVisible(), imageId, appliesImage));
         record.setTransform(new FlagTransform(ox, oy, oz, scale, FlagTransform.normalizeAngle(yaw, limit),
                 FlagTransform.normalizeAngle(pitch, limit), FlagTransform.normalizeAngle(roll, limit), waveAmplitude, symmetry));
         access.pole().setRecord(record);
@@ -292,6 +317,7 @@ public final class FlagService {
         float limit = (float) FlagConfig.maxRotation();
         FlagSymmetry chosen = symmetry == null ? record.transform().symmetry() : symmetry;
         record.setImageId(imageId);
+        record.setVisible(FlagVisibility.afterImageApplication(record.isVisible(), imageId, false));
         record.setTransform(new FlagTransform(ox, oy, oz, scale, FlagTransform.normalizeAngle(yaw, limit),
                 FlagTransform.normalizeAngle(pitch, limit), FlagTransform.normalizeAngle(roll, limit), chosenAmplitude, chosen));
         target.pole().setRecord(record);
@@ -338,6 +364,7 @@ public final class FlagService {
         if (target.result() != RequestResult.OK) { return target.result(); }
         if (!imageId.isEmpty() && !ServerImageLibrary.exists(imageId)) { return RequestResult.IMAGE_INVALID; }
         target.record().setImageId(imageId);
+        target.record().setVisible(FlagVisibility.afterImageApplication(target.record().isVisible(), imageId, true));
         target.pole().setRecord(target.record());
         syncEntity(target.level(), target.record());
         notifyViewers(target.level(), target.record().pole(), player);
@@ -345,23 +372,30 @@ public final class FlagService {
     }
 
     /**
-     * Completion hook for an authenticated PNG upload. Only this new-image path is OP-gated.
-     * The captured image and the operator's staged appearance commit together, after all
-     * authorization/config checks have passed; a rejected transform never changes the image.
+     * Complete an upload on the server thread. Authorization, target state, transform
+     * validation and the per-player request budget are checked before the image can be
+     * written. A rejected or unauthorized upload therefore cannot leave gallery residue.
      */
-    public static RequestResult assignUploadedImage(ServerPlayer player, ControlTarget target, String imageId, FlagTransform transform) {
-        if (!validPlayer(player) || target == null || transform == null || !ServerImageLibrary.ID.matcher(imageId).matches()) { return RequestResult.IMAGE_INVALID; }
+    public static RequestResult completeUploadedImage(ServerPlayer player, ControlTarget target, FlagTransform transform, byte[] source) {
+        if (!validPlayer(player) || target == null || transform == null || source == null) { return RequestResult.IMAGE_INVALID; }
         if (!permitted(player)) { return RequestResult.NO_PERMISSION; }
-        if (!rate(player, "upload apply " + target.pos())) { return RequestResult.RATE_LIMITED; }
         Access access = authorize(player, target);
         if (access.result() != RequestResult.OK) { return access.result(); }
         RequestResult validation = FlagTransform.validate(transform.offsetX(), transform.offsetY(), transform.offsetZ(),
                 transform.scale(), transform.yaw(), transform.pitch(), transform.roll(), transform.waveAmplitude());
         if (validation != RequestResult.OK) { return validation; }
-        if (!ServerImageLibrary.exists(imageId)) { return RequestResult.IMAGE_INVALID; }
+        if (!rate(player, "upload apply " + target.pos())) { return RequestResult.RATE_LIMITED; }
+        RequestResult[] reason = {RequestResult.IMAGE_INVALID};
+        String imageId = ServerImageLibrary.store(source, reason);
+        if (imageId == null) { return reason[0]; }
+        return assignAuthorizedUpload(player, access, target, imageId, transform);
+    }
+
+    private static RequestResult assignAuthorizedUpload(ServerPlayer player, Access access, ControlTarget target, String imageId, FlagTransform transform) {
         FlagRecord record = access.record();
         float limit = (float) FlagConfig.maxRotation();
         record.setImageId(imageId);
+        record.setVisible(FlagVisibility.afterImageApplication(record.isVisible(), imageId, true));
         record.setTransform(new FlagTransform(transform.offsetX(), transform.offsetY(), transform.offsetZ(),
                 transform.scale(), FlagTransform.normalizeAngle(transform.yaw(), limit),
                 FlagTransform.normalizeAngle(transform.pitch(), limit), FlagTransform.normalizeAngle(transform.roll(), limit),
@@ -382,6 +416,7 @@ public final class FlagService {
         if (access.result() != RequestResult.OK) { return access.result(); }
         if (!imageId.isEmpty() && !ServerImageLibrary.exists(imageId)) { return RequestResult.IMAGE_INVALID; }
         access.record().setImageId(imageId);
+        access.record().setVisible(FlagVisibility.afterImageApplication(access.record().isVisible(), imageId, true));
         access.pole().setRecord(access.record());
         syncEntity(access.level(), access.record());
         notifyViewers(access.level(), pos, player);
@@ -580,7 +615,7 @@ public final class FlagService {
         double defaultY = at.getY() + 2.0D;
         return new FlagSnapshot(at, false, false, defaultY, defaultY, false, defaultY, false, reason,
                 "", "", 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, FlagSymmetry.NONE, 1.0F, canUpload, FlagRedstoneRule.NONE,
-                FlagConsoleInputs.DEFAULT, new UUID(0L, 0L));
+                FlagConsoleInputs.DEFAULT, new UUID(0L, 0L), false);
     }
 
     /**
@@ -623,7 +658,8 @@ public final class FlagService {
                 allowed, reason, record == null ? "" : record.name(), record == null ? "" : record.imageId(),
                 t.offsetX(), t.offsetY(), t.offsetZ(), t.scale(), t.yaw(), t.pitch(), t.roll(), t.symmetry(), t.waveAmplitude(), permitted(player),
                 pole == null || pole.getRedstoneRule() == null ? FlagRedstoneRule.NONE : pole.getRedstoneRule(),
-                pole == null ? FlagConsoleInputs.DEFAULT : pole.getMotionInputs(), record == null ? new UUID(0L, 0L) : record.id());
+                pole == null ? FlagConsoleInputs.DEFAULT : pole.getMotionInputs(), record == null ? new UUID(0L, 0L) : record.id(),
+                record != null && record.isVisible());
     }
 
     public static RequestResult bindPanelByName(ServerPlayer player, int handOrdinal, String name) {

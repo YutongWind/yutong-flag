@@ -81,9 +81,7 @@ public final class ImageTransferManager {
         UPLOADS.remove(player.getUUID());
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         for (byte[] chunk : upload.chunks) { out.writeBytes(chunk); }
-        RequestResult[] reason = {RequestResult.IMAGE_INVALID};
-        String id = ServerImageLibrary.store(out.toByteArray(), reason);
-        RequestResult result = id == null ? reason[0] : FlagService.assignUploadedImage(player, upload.target, id, upload.transform);
+        RequestResult result = FlagService.completeUploadedImage(player, upload.target, upload.transform, out.toByteArray());
         respond(player, upload.target, result, upload.transfer);
         if (result == RequestResult.OK) { broadcastGallery(server); }
     }

@@ -6,6 +6,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.logic.FlagAction;
+import com.yutong.flag.logic.FlagDirectorySavedData;
 import com.yutong.flag.logic.FlagSavedData;
 import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.logic.FlagSymmetry;
@@ -26,7 +27,7 @@ public final class FlagCommand {
             (context, builder) -> SharedSuggestionProvider.suggest(new String[]{"up", "down"}, builder);
     private static final SuggestionProvider<CommandSourceStack> NAMES =
             (context, builder) -> SharedSuggestionProvider.suggest(context.getSource().getServer() == null ? java.util.List.<String>of()
-                    : FlagSavedData.get(context.getSource().getServer()).names(), builder);
+                    : FlagDirectorySavedData.get(context.getSource().getServer()).names(), builder);
     private static final SuggestionProvider<CommandSourceStack> SYMMETRIES =
             (context, builder) -> SharedSuggestionProvider.suggest(new String[]{"none", "horizontal", "vertical", "both"}, builder);
 
@@ -84,6 +85,7 @@ public final class FlagCommand {
     private static int move(CommandContext<CommandSourceStack> context, FlagAction action, String target) {
         ServerPlayer player = context.getSource().getPlayer();
         if (player == null) { return 0; }
+        if (target == null && !player.hasPermissions(FlagConfig.requiredPermissionLevel())) { return 0; }
         double distance = number(context, "distance");
         double duration = number(context, "duration");
         if (!Double.isFinite(distance) || !Double.isFinite(duration)) { return 0; }
@@ -95,6 +97,7 @@ public final class FlagCommand {
     private static int simple(CommandContext<CommandSourceStack> context, FlagAction action, String target) {
         ServerPlayer player = context.getSource().getPlayer();
         if (player == null) { return 0; }
+        if (target == null && !player.hasPermissions(FlagConfig.requiredPermissionLevel())) { return 0; }
         RequestResult result = target == null ? runLocal(player, action, 0.0, 0.0)
                 : FlagService.executeNamed(player, target, action, 0.0, 0.0);
         return result == RequestResult.OK ? 1 : 0;

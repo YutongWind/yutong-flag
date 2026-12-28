@@ -19,6 +19,8 @@ public final class FlagRecord {
     private FlagTransform transform = FlagTransform.IDENTITY;
     /** Direction of the crank and therefore of the flag's native XY plane. */
     private Direction facing = Direction.NORTH;
+    /** New and legacy saves start hidden; only an explicit show or a successful image application changes this. */
+    private boolean visible;
 
     public FlagRecord(UUID id, String name, ResourceKey<Level> dimension, net.minecraft.core.BlockPos pole) {
         this.id = id;
@@ -35,9 +37,11 @@ public final class FlagRecord {
     public String imageId() { return this.imageId; }
     public FlagTransform transform() { return this.transform; }
     public Direction facing() { return this.facing; }
+    public boolean isVisible() { return this.visible; }
 
     public void setImageId(String value) { this.imageId = value == null ? "" : value; }
     public void setTransform(FlagTransform value) { this.transform = value; }
+    public void setVisible(boolean value) { this.visible = value; }
     public void setFacing(Direction value) {
         this.facing = value != null && value.getAxis().isHorizontal() ? value : Direction.NORTH;
     }
@@ -55,6 +59,7 @@ public final class FlagRecord {
         tag.putFloat("scale", t.scale()); tag.putFloat("yaw", t.yaw()); tag.putFloat("pitch", t.pitch()); tag.putFloat("roll", t.roll());
         tag.putFloat("waveAmplitude", t.waveAmplitude());
         tag.putInt("symmetry", t.symmetry().id());
+        tag.putBoolean("visible", this.visible);
         return tag;
     }
 
@@ -73,6 +78,9 @@ public final class FlagRecord {
                 tag.contains("scale") ? tag.getFloat("scale") : 1.0F,
                 tag.getFloat("yaw"), tag.getFloat("pitch"), tag.getFloat("roll"),
                 waveAmplitude, FlagSymmetry.fromId(tag.getInt("symmetry")));
+        // Existing r32 flags had no visibility control. Keep their art and pose, but
+        // apply the new hidden-by-default contract until a player chooses to show them.
+        record.visible = tag.contains("visible") && tag.getBoolean("visible");
         return record;
     }
 }

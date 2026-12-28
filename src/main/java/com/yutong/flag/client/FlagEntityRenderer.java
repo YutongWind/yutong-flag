@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -48,11 +49,22 @@ public final class FlagEntityRenderer extends EntityRenderer<FlagEntity> {
         this.shadowRadius = 0.6F;
     }
 
+    /**
+     * Hidden flags and non-owning duplicates must not enter vanilla entity dispatch.
+     * render() alone only skips the cloth: the dispatcher draws its shadow afterwards.
+     */
+    @Override
+    public boolean shouldRender(FlagEntity entity, Frustum frustum, double cameraX, double cameraY, double cameraZ) {
+        BlockPos bound = entity.getBoundPos();
+        return bound != null && entity.isVisible() && isCanonical(entity, bound)
+                && super.shouldRender(entity, frustum, cameraX, cameraY, cameraZ);
+    }
+
     @Override
     public void render(FlagEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource buffers, int packedLight) {
         BlockPos bound = entity.getBoundPos();
-        if (bound == null || !isCanonical(entity, bound)) {
+        if (bound == null || !entity.isVisible() || !isCanonical(entity, bound)) {
             return;
         }
         String imageId = entity.getImageId();

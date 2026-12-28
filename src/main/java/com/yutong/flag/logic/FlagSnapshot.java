@@ -10,7 +10,8 @@ public record FlagSnapshot(
         boolean isMoving, double defaultY, boolean allowed, RequestResult reason,
         String name, String imageId, float offsetX, float offsetY, float offsetZ,
         float scale, float yaw, float pitch, float roll, FlagSymmetry symmetry, float waveAmplitude,
-        boolean canUpload, FlagRedstoneRule redstoneRule, FlagConsoleInputs consoleInputs, UUID flagId) {
+        boolean canUpload, FlagRedstoneRule redstoneRule, FlagConsoleInputs consoleInputs, UUID flagId,
+        boolean visible) {
 
     public FlagSnapshot {
         pos = pos.immutable();
@@ -51,6 +52,7 @@ public record FlagSnapshot(
         buf.writeDouble(this.consoleInputs.duration());
         buf.writeBoolean(this.consoleInputs.up());
         buf.writeUUID(this.flagId);
+        buf.writeBoolean(this.visible);
     }
 
     public static FlagSnapshot read(FriendlyByteBuf buf) {
@@ -73,7 +75,8 @@ public record FlagSnapshot(
         FlagRedstoneRule rule = FlagRedstoneNbt.load(buf.readNbt());
         FlagConsoleInputs inputs = new FlagConsoleInputs(buf.readDouble(), buf.readDouble(), buf.readBoolean());
         UUID flagId = buf.readUUID();
+        boolean visible = buf.readBoolean();
         return new FlagSnapshot(pos, activated, hasEntity, entityY, targetY, moving, defaultY, allowed, reason,
-                name, image, ox, oy, oz, scale, yaw, pitch, roll, symmetry, waveAmplitude, canUpload, rule, inputs, flagId);
+                name, image, ox, oy, oz, scale, yaw, pitch, roll, symmetry, waveAmplitude, canUpload, rule, inputs, flagId, visible);
     }
 }

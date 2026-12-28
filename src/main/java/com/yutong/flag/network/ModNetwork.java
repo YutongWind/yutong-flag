@@ -26,7 +26,7 @@ public final class ModNetwork {
     // 1.0.0-beta-r31: vanilla-tracked cloth only, with the bound core position
     // carried in entity metadata for the client's single-owner render guard.
     // The r21 packet set is unchanged, but this metadata layout requires r31 on both sides.
-    private static final String PROTOCOL = "14";
+    public static final String PROTOCOL = "15";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;
@@ -110,7 +110,8 @@ public final class ModNetwork {
     private static void handleStyle(FlagStylePacket packet, Supplier<NetworkEvent.Context> ctx) {
         server(ctx, player -> {
             RequestResult result = FlagService.applyStyle(player, packet.target(), packet.imageId(), packet.ox(), packet.oy(),
-                    packet.oz(), packet.scale(), packet.yaw(), packet.pitch(), packet.roll(), packet.waveAmplitude(), packet.symmetry());
+                    packet.oz(), packet.scale(), packet.yaw(), packet.pitch(), packet.roll(), packet.waveAmplitude(), packet.symmetry(),
+                    packet.appliesImage());
             sendResult(player, packet.target(), result, null);
         });
     }

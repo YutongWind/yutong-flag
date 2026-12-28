@@ -6,7 +6,9 @@ public enum FlagAction {
     MOVE_DOWN,
     STOP,
     RESET,
-    REQUEST_STATE;
+    REQUEST_STATE,
+    SHOW,
+    HIDE;
 
     public int id() {
         return ordinal();
@@ -19,5 +21,9 @@ public enum FlagAction {
 
     public boolean isMove() {
         return this == MOVE_UP || this == MOVE_DOWN;
+    }
+
+    public boolean isVisibility() {
+        return this == SHOW || this == HIDE;
     }
 }

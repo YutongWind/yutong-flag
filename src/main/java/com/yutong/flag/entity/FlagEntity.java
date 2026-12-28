@@ -41,6 +41,8 @@ public class FlagEntity extends Entity {
     // therefore be entity-synced data, not a server-only field filled from NBT.
     private static final EntityDataAccessor<Optional<BlockPos>> DATA_BOUND_POS =
             SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    private static final EntityDataAccessor<Boolean> DATA_VISIBLE =
+            SynchedEntityData.defineId(FlagEntity.class, EntityDataSerializers.BOOLEAN);
 
     private double targetY; private double moveSpeed; private int moveTicksRemaining; private boolean isMoving; private double defaultY;
     /** Start/total ticks of the current server plan, used only to describe interpolation to clients. */
@@ -84,6 +86,7 @@ public class FlagEntity extends Entity {
         this.entityData.set(DATA_IMAGE, record.imageId());
         this.setFacing(record.facing());
         this.setTransform(t);
+        this.entityData.set(DATA_VISIBLE, record.isVisible());
     }
 
     public void setFacing(Direction facing) {
@@ -101,6 +104,13 @@ public class FlagEntity extends Entity {
     }
 
     public String getImageId() { return this.entityData.get(DATA_IMAGE); }
+    /** Client renderers must check this before resolving a texture or submitting vertices or shadow. */
+    public boolean isVisible() { return this.entityData.get(DATA_VISIBLE); }
+
+    /** Vanilla's separate shadow pass also checks isInvisible(); hidden must suppress both. */
+    @Override
+    public boolean isInvisible() { return super.isInvisible() || !this.isVisible(); }
+
     public float getOffsetX() { return this.entityData.get(DATA_OX); }
     public float getOffsetY() { return this.entityData.get(DATA_OY); }
     public float getOffsetZ() { return this.entityData.get(DATA_OZ); }
@@ -195,6 +205,7 @@ public class FlagEntity extends Entity {
         this.entityData.define(DATA_ANIMATION_TARGET_Y, 0L);
         this.entityData.define(DATA_ANIMATION_TICKS, 0);
         this.entityData.define(DATA_BOUND_POS, Optional.empty());
+        this.entityData.define(DATA_VISIBLE, false);
     }
 
     @Override
@@ -220,6 +231,7 @@ public class FlagEntity extends Entity {
         this.entityData.set(DATA_WAVE_AMPLITUDE, (float) com.yutong.flag.logic.FlagSoftWave.safeAmplitude(
                 tag.contains("waveAmplitude") ? tag.getFloat("waveAmplitude") : 1.0F));
         this.entityData.set(DATA_SYMMETRY, FlagSymmetry.fromId(tag.getInt("symmetry")).id());
+        this.entityData.set(DATA_VISIBLE, tag.getBoolean("visible"));
     }
 
     @Override
@@ -237,6 +249,7 @@ public class FlagEntity extends Entity {
         tag.putFloat("scale", this.getScale()); tag.putFloat("yaw", this.getYaw()); tag.putFloat("pitch", this.getPitch()); tag.putFloat("roll", this.getRoll());
         tag.putFloat("waveAmplitude", this.getWaveAmplitude());
         tag.putInt("symmetry", this.getSymmetry().id());
+        tag.putBoolean("visible", this.isVisible());
     }
 
     @Override public boolean hurt(DamageSource source, float amount) { return false; }
