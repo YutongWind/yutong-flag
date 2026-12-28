@@ -26,7 +26,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 | Java | **17** |
 | 安装位置 | 客户端与服务端都要安装同一版本 |
 
-当前版本：`1.0.0-beta-r33`（hotfix），模组 ID `yutong_flag`，网络协议 `15`。这是在 r32 匀速显示的基础上加入显隐控制、并修复命令权限、上传落盘和单人界面暂停问题的版本：新旗及已有 r32 旗在升级后默认隐藏，主界面明确显示“显示中”或“已隐藏”；手动显示、显式应用图片成功后自动显示，隐藏状态随核心保存。r32 的旗布逐帧等速采样、原版实体追踪、单旗去重和底座红石输入保留；不包含自定义远距旗面绘制、距离/LOD 或性能探针。**客户端与服务端必须同时使用 r33**，协议 `15` 不与 r32（`14`）或更早版本及远距分支互通。升级前请备份世界和 `config/yutong_flag/`；无需重建已有旗帜，但升级后需在控制台点“显示旗帜”。
+当前版本：`1.0.0-release-r33`，模组 ID `yutong_flag`，网络协议 `15`。这是在 r32 匀速显示的基础上加入显隐控制、并修复命令权限、上传落盘和单人界面暂停问题的版本：新旗及已有 r32 旗在升级后默认隐藏，主界面明确显示“显示中”或“已隐藏”；手动显示、显式应用图片成功后自动显示，隐藏状态随核心保存。r32 的旗布逐帧等速采样、原版实体追踪、单旗去重和底座红石输入保留；不包含自定义远距旗面绘制、距离/LOD 或性能探针。**客户端与服务端必须同时使用 r33**，协议 `15` 不与 r32（`14`）或更早版本及远距分支互通。升级前请备份世界和 `config/yutong_flag/`；无需重建已有旗帜，但升级后需在控制台点“显示旗帜”。
 
 ## 安装与构建
 
@@ -43,7 +43,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 ./gradlew build
 ```
 
-开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `1.0.0-beta-r33` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
+开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `1.0.0-release-r33` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
 
 ## 快速上手
 
@@ -153,9 +153,9 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 | Java | **17** |
 | Installation | Install the **same version on both client and server** |
 
-Current version: `1.0.0-beta-r33` (hotfix), mod ID `yutong_flag`, network protocol `15`. This builds on r32's continuous movement display and adds visibility controls, plus fixes for command permissions, upload persistence, and single-player pause behavior. New flags and existing r32 flags default to hidden after upgrading; the main console reports “Shown” or “Hidden”. Manual Show and successful explicit image application reveal the flag; the hidden state is saved with the core. r32's frame-continuous cloth sampling, vanilla entity tracking, single-owner deduplication, and linked base redstone input remain intact. This branch does **not** include custom distant cloth rendering, distance limits/LOD, or performance probes. **Use r33 on both client and server**; protocol `15` is not interoperable with r32 (`14`), earlier releases, or the distant-rendering branch. Back up your world and `config/yutong_flag/` before upgrading; existing flags do not need to be rebuilt, but you must click “Show flag” in the console after upgrading.
+Current version: `1.0.0-release-r33`, mod ID `yutong_flag`, network protocol `15`. This builds on r32's continuous movement display and adds visibility controls, plus fixes for command permissions, upload persistence, and single-player pause behavior. New flags and existing r32 flags default to hidden after upgrading; the main console reports “Shown” or “Hidden”. Manual Show and successful explicit image application reveal the flag; the hidden state is saved with the core. r32's frame-continuous cloth sampling, vanilla entity tracking, single-owner deduplication, and linked base redstone input remain intact. This branch does **not** include custom distant cloth rendering, distance limits/LOD, or performance probes. **Use r33 on both client and server**; protocol `15` is not interoperable with r32 (`14`), earlier releases, or the distant-rendering branch. Back up your world and `config/yutong_flag/` before upgrading; existing flags do not need to be rebuilt, but you must click “Show flag” in the console after upgrading.
 
-Place the mod JAR in the `mods/` directory on both sides and remove other `yutong-flag` versions. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `1.0.0-beta-r33` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
+Place the mod JAR in the `mods/` directory on both sides and remove other `yutong-flag` versions. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `1.0.0-release-r33` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
 
 ### Quick start
 

@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前分支版本：**1.0.0-beta-r33（hotfix）**（从 r21 分出的原版渲染分支）。运行说明与用户操作见 [README.md](README.md)，发布介绍见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r30 在同一分支带回 r23 的**核心即系统、装饰块无系统作用、单面旗布与唯一绘制者**、r24 的**核心六邻＋正下方底座联动红石输入**，以及 r22 的图片请求定时重试；只保留原版实体追踪与实体渲染器调用，不带入远距世界绘制、距离/LOD 或诊断探针。r31 修复客户端旗面与阴影不绘制，绑定坐标改由 `OPTIONAL_BLOCK_POS` 同步；r32 新增 `FlagMotionRenderSampler`，以同步的起点、目标、版本、总时长和单调时钟补回连续匀速显示。**r33 加入核心保存的显隐状态**：新旗、加载旗及没有 `visible` 字段的旧 r32 记录默认隐藏，主控制台的显示/隐藏按钮与非空图片成功应用是显式显示入口；姿态、移动、红石等不自动显示。隐藏时构造提交、渲染器与独立实体阴影调度均早退，不删除绑定实体或停止模拟。r33 同时修复准星本地 `/flag` 的 OP 校验、按名称操作使用旧目录的问题、上传/姿态失败污染图库的问题，并让主控制台不再暂停单人集成服务端。网络协议升为 **15**（13 种包不变），配置仍 19 项；87 项纯逻辑测试、完整构建与 100 tick 服务端冒烟通过，无真实客户端或实机验收。以下 r04–r32 为保留的历史记录，当前行为以本节、代码地图 r33 条与文末 r33 记录为准。
+当前分支版本：**1.0.0-release-r33**（从 r21 分出的原版渲染分支）。运行说明与用户操作见 [README.md](README.md)，发布介绍见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r30 在同一分支带回 r23 的**核心即系统、装饰块无系统作用、单面旗布与唯一绘制者**、r24 的**核心六邻＋正下方底座联动红石输入**，以及 r22 的图片请求定时重试；只保留原版实体追踪与实体渲染器调用，不带入远距世界绘制、距离/LOD 或诊断探针。r31 修复客户端旗面与阴影不绘制，绑定坐标改由 `OPTIONAL_BLOCK_POS` 同步；r32 新增 `FlagMotionRenderSampler`，以同步的起点、目标、版本、总时长和单调时钟补回连续匀速显示。**r33 加入核心保存的显隐状态**：新旗、加载旗及没有 `visible` 字段的旧 r32 记录默认隐藏，主控制台的显示/隐藏按钮与非空图片成功应用是显式显示入口；姿态、移动、红石等不自动显示。隐藏时构造提交、渲染器与独立实体阴影调度均早退，不删除绑定实体或停止模拟。r33 同时修复准星本地 `/flag` 的 OP 校验、按名称操作使用旧目录的问题、上传/姿态失败污染图库的问题，并让主控制台不再暂停单人集成服务端。网络协议升为 **15**（13 种包不变），配置仍 19 项；87 项纯逻辑测试、完整构建与 100 tick 服务端冒烟通过，无真实客户端或实机验收。以下 r04–r32 为保留的历史记录，当前行为以本节、代码地图 r33 条与文末 r33 记录为准。
 
 ## r04 需求对照
 
@@ -39,7 +39,7 @@
 - r30：新分支 `release/1.0.0-beta-r30` 以 r21 标签为起点，不带入 r22 的 `FlagWorldRenderer`/`FlagShapeRenderer`/`FlagViewState`/`FlagViewStore`/`FlagWorldViews`/`FlagViewSyncPacket`/目录 `renderView`/登录视图全量同步，也不带入 r25–r29 的任何距离、LOD 或探针类。`FlagEntityRenderer` 保留 r21 形状实现并加唯一 canonical 所有者守卫（新增纯 `FlagEntityIdentity`），`FlagEntity.getRenderY` 用原版位置采样并删除距离恒真覆写；`ClientImageCache` 与 `ClientSessionEvents` 只取 r22 的通用重试/会话清理。核心、控制盘、语言与红石采用 r23/r24 语义；原始 `FlagRedstoneSampling` 在 r23 删除后由 r24 以纯 `basePower`/`linkedPower` 算术重建。`ModNetwork.PROTOCOL="13"`。
 - r31：在 `release/1.0.0-beta-r30` 分支修复 r30 的不可见旗面。`FlagEntity` 的绑定改为 `DATA_BOUND_POS` 原版实体同步数据并移除服务端独有绑定字段；`FlagEntityRenderer` 继续用同一绑定执行 canonical 守卫，随后原版实体渲染恢复旗布与阴影。新增纯 JVM `FlagEntitySyncContractTest` 解析编译后的类字段与常量池，防止唯一渲染条件再次依赖客户端不可见的服务端字段。没有新增包、配置项、渲染通道或 NBT 类型；协议升为 `14`。r30 及之前记录保留作为历史基线。
 - r32：在 `release/1.0.0-beta-r30` 分支补回移动旗面的连续渲染时钟。新纯类 `logic/FlagMotionRenderSampler` 只在新动画 revision 首次观察时锚定原版当前显示高度；运行中 moving 计划按剩余分数 tick 与单调纳秒线性采样，位置包同一 revision 的保持/跳变不再驱动布速，停止/完成/复位/新计划则以新 revision 的目标或权威高度切换。`FlagMotion.sampleY` 增加分数总时长重载，保留原整数方法行为；`FlagEntityRenderer.getRenderOffset` 只偏移布面，原版阴影保持原版坐标。没有新增包、NBT 或配置；协议仍 `14`，与 r31 线格式相同但 r31 客户端无此修复。r30 及之前记录保留作为历史基线。
-- r33：`FlagRecord` 增加 `visible` 持久状态，旧 NBT 缺失或非法值默认 `false`；`FlagEntity` 增加 `DATA_VISIBLE` 同步访问器及 NBT 保存，`isInvisible()` 同时检查显隐，使原版实体调度器不单独提交阴影。`FlagEntityRenderer.render/shouldRender` 都要求可见且通过 canonical 守卫，隐藏时布面和 `super.render` 阴影均跳过；`FlagControlScreen.isPauseScreen()` 返回 `false`，单人打开主控制台时仍推进集成服务端。`FlagAction` 尾部扩展 `SHOW/HIDE`；`FlagSnapshot` 尾部增加可见性，`FlagStylePacket` 尾部增加是否应用图片的标志；`FlagService` 提供统一 `apply/show/hide` 路径，手动显隐不要求 OP，图片自动显示仅在显式非空应用成功后发生。姿态命令不复位隐藏状态；上传由授权路径完成后写入图库并自动显示。`/flag` 所有入口（含准星本地目标）统一校验 OP；名称解析走 `FlagDirectorySavedData`。新纯 `logic/FlagVisibility` 汇总隐藏/保持/显示决策，并加入可见性回归、扩展编译产物同步契约断言，总计 87 项。`ModNetwork.PROTOCOL="15"`，仍是既有的 13 种数据包，无新包、配置或依赖。完整构建的成品为 `yutong-flag-1.0.0-beta-r33.jar`；r30–r32 保留为历史基线。
+- r33：`FlagRecord` 增加 `visible` 持久状态，旧 NBT 缺失或非法值默认 `false`；`FlagEntity` 增加 `DATA_VISIBLE` 同步访问器及 NBT 保存，`isInvisible()` 同时检查显隐，使原版实体调度器不单独提交阴影。`FlagEntityRenderer.render/shouldRender` 都要求可见且通过 canonical 守卫，隐藏时布面和 `super.render` 阴影均跳过；`FlagControlScreen.isPauseScreen()` 返回 `false`，单人打开主控制台时仍推进集成服务端。`FlagAction` 尾部扩展 `SHOW/HIDE`；`FlagSnapshot` 尾部增加可见性，`FlagStylePacket` 尾部增加是否应用图片的标志；`FlagService` 提供统一 `apply/show/hide` 路径，手动显隐不要求 OP，图片自动显示仅在显式非空应用成功后发生。姿态命令不复位隐藏状态；上传由授权路径完成后写入图库并自动显示。`/flag` 所有入口（含准星本地目标）统一校验 OP；名称解析走 `FlagDirectorySavedData`。新纯 `logic/FlagVisibility` 汇总隐藏/保持/显示决策，并加入可见性回归、扩展编译产物同步契约断言，总计 87 项。`ModNetwork.PROTOCOL="15"`，仍是既有的 13 种数据包，无新包、配置或依赖。完整构建的成品为 `yutong-flag-1.0.0-release-r33.jar`；r30–r32 保留为历史基线。
 - `logic/FlagConfig`、`config/yutong_flag/config.toml`：配置与库同根。运行时生成的配置在开发目录 `run/config/yutong_flag/`。
 
 ## 状态与同步约定
@@ -146,7 +146,7 @@
 
 ## 版本与发布记录
 
-- **1.0.0-beta-r33（hotfix）**：新增持久化与同步的旗面显隐。新旗、加载旗及缺少新字段的旧记录默认隐藏；主界面按钮手动显示/隐藏，成功应用非空图片自动显示；姿态、镜像、波幅、改名、移动、红石不自动显示，隐藏不暂停模拟、不删实体但跳过布面与独立阴影。主界面不暂停集成服务端；准星本地 `/flag` 同验 OP，名称解析走权威目录；上传成功落盘后才入图库并自动显示，失败不污染状态。协议升 `15`，仍 13 种包、19 项配置，NBT 增可选 `visible`；87 项纯逻辑测试、完整构建与 100 tick 空服冒烟通过，未实机验收。详见文末 r33 记录。
+- **1.0.0-release-r33**：新增持久化与同步的旗面显隐。新旗、加载旗及缺少新字段的旧记录默认隐藏；主界面按钮手动显示/隐藏，成功应用非空图片自动显示；姿态、镜像、波幅、改名、移动、红石不自动显示，隐藏不暂停模拟、不删实体但跳过布面与独立阴影。主界面不暂停集成服务端；准星本地 `/flag` 同验 OP，名称解析走权威目录；上传成功落盘后才入图库并自动显示，失败不污染状态。协议升 `15`，仍 13 种包、19 项配置，NBT 增可选 `visible`；87 项纯逻辑测试、完整构建与 100 tick 空服冒烟通过，未实机验收。详见文末 r33 记录。
 - **1.0.0-beta-r32**：补回移动旗面的连续匀速显示。客户端使用已同步的起点、目标、总时长、版本与单调时钟，从当前高度按剩余分数时长逐帧采样；同一版本被量化或稀疏发送的位置不再驱动布面速度，服务端等距步进和权威落点不变。连续偏移只作用于旗布，原版阴影仍跟原版坐标。协议仍 `14`、19 项配置、NBT 与包集合沿用；新增 6 项采样回归（总计 86 项），完整构建与 100 tick 服务端冒烟通过，无真实客户端验收。详见文末 r32 记录。
 - **1.0.0-beta-r31**：修复 r30 的客户端旗面与阴影完全不绘制。将核心绑定从仅服务端字段改为 `OPTIONAL_BLOCK_POS` 实体同步数据并保留唯一旗面守卫，显示不再依赖未同步的 NBT/字段；不要求重建已有旗。协议 `14`，13 种包、19 项配置及 NBT 三键沿用；新增编译产物同步契约回归，80 项纯逻辑测试、完整构建与 100 tick 服务端冒烟通过，无真实客户端实机验收。详见文末 r31 记录。
 - **1.0.0-beta-r30**：从 r21 创建原版渲染分支。带回 r23 核心独立生命周期、三装饰纯装饰、单旗唯一所有者与 r24 底座联动输入，并保留 r22 图片请求重试；不带入远距世界绘制、距离权威/LOD、诊断探针。`FlagEntity` 使用原版位置/距离规则，协议 `13`，配置仍 19 项；79 项纯逻辑测试、完整构建与服务端 100 tick 冒烟通过，无真实客户端实机验收。详见文末 r30 记录。
@@ -532,7 +532,7 @@ r14 已交付后，用户基于核心控制台截图与服务端 `gallery` 目�
 - **成品** `build/libs/yutong-flag-1.0.0-beta-r32.jar`：**231,993 字节 / 143 条目**，SHA-256 `828FA321216923994FD81538689698CF11E3E361EB9F1F6953E0642B5ED566BD`。解包核对 `Implementation-Version: 1.0.0-beta-r32`、modId `yutong_flag`、`mods.toml` 版本 r32、Forge/MC 范围；包含新采样器类。`javap` 核对 `FlagEntity.getRenderY` 调用 `System.nanoTime()` 与 `FlagMotionRenderSampler.sample`，渲染器声明 `getRenderOffset`；分支不含客户端探针。协议仍 `14`、13 种包、19 项配置及 NBT 不变，r31 与 r32 线格式相同，但 r31 客户端无此显示修复，请双端使用 r32；没有重建世界或核心的要求。
 - **加载冒烟** `runServer -PsmokeTicks=100` 退出码 0，**BUILD SUCCESSFUL in 26s**，Done (2.519s)，到 100 tick 停服并报告所有维度已保存；`run/logs/latest.log` 8,393 字节，`Exception|ERROR` 匹配 0。这里只确认开发服务端可加载、运行和保存，没有玩家移动旗帜、客户端渲染、网络延迟或 FPS 测量，不能替代真实多人验收。
 
-## 1.0.0-beta-r33（hotfix）默认隐藏、显隐控制与交互审查修复（2026-12-28）
+## 1.0.0-release-r33 默认隐藏、显隐控制与交互审查修复（2026-12-28）
 
 ### 需求与状态语义
 
@@ -557,7 +557,8 @@ r14 已交付后，用户基于核心控制台截图与服务端 `gallery` 目�
 
 ### 回归、成品和验收边界
 
-- 新 `FlagVisibility` 只负责“当前可见，或显式应用了非空图片才显示”的纯状态转移；新增 `FlagVisibilityTest` 并扩展 `FlagEntitySyncContractTest` 检查新同步访问器与字段，完整纯逻辑套件共 **87 项**。显式 Oracle JDK 17、离线单 worker：`logicTest` 退出码 0，**BUILD SUCCESSFUL in 9s，87 tests found / 87 successful / 0 failed / 0 skipped**；完整 `build` 退出码 0，**BUILD SUCCESSFUL in 11s，10 tasks 中 6 executed、4 up-to-date，87/87 tests 成功**。日志只在 `%TEMP%/yutong-r33-*`，项目不新增运行日志。
-- **成品** `build/libs/yutong-flag-1.0.0-beta-r33.jar`：**234,241 字节 / 144 条目**，SHA-256 `B64C71002678BB323F0B6C289E2916041246771B986C779F8B76652C6A31EF52`。已解包核对 `Implementation-Version: 1.0.0-beta-r33`、modId `yutong_flag`、`mods.toml` 版本 r33、Forge 与 Minecraft 版本约束、新增类入包、旧 jar 保留；不重建或清理历史发布件。
-- **加载冒烟** `runServer -PsmokeTicks=100` 退出码 0，**BUILD SUCCESSFUL in 29s**，Done (3.011s)，到 100 tick 自动停服并保存 overworld/the_nether/the_end；`run/logs/latest.log` 8,378 字节，`Exception|ERROR` 匹配 0。最终包以此前通过的构建为准，之后仅修改文档与版本说明，不改变 jar。
+- 新 `FlagVisibility` 只负责“当前可见，或显式应用了非空图片才显示”的纯状态转移；新增 `FlagVisibilityTest` 并扩展 `FlagEntitySyncContractTest` 检查新同步访问器与字段，完整纯逻辑套件共 **87 项**。显式 Oracle JDK 17、离线单 worker：beta 标识阶段的 `logicTest` 退出码 0，**BUILD SUCCESSFUL in 9s，87 tests found / 87 successful / 0 failed / 0 skipped**；完整 `build` 退出码 0，**BUILD SUCCESSFUL in 11s，10 tasks 中 6 executed、4 up-to-date，87/87 tests 成功**。日志只写入 `%TEMP%`，项目不新增运行日志。
+- **历史构建（beta 标识）**：同一份 r33 功能代码曾以 `1.0.0-beta-r33`（hotfix）构建并发布，成品 `build/libs/yutong-flag-1.0.0-beta-r33.jar` 为 **234,241 字节 / 144 条目**，SHA-256 `B64C71002678BB323F0B6C289E2916041246771B986C779F8B76652C6A31EF52`，提交 `dd2ea47`、标签 `v1.0.0-beta-r33`。该历史 jar 及标签保留，不改写原发布记录。
+- **最终成品（release 标识）** `build/libs/yutong-flag-1.0.0-release-r33.jar`：**234,245 字节 / 144 条目**，SHA-256 `6F422D988E227AFD217E20F970472DDF8B58DC2BD0F54B3B4F70B268F5C189DF`。按用户要求将版本标识定为 `1.0.0-release-r33` 后，用显式 Oracle JDK 17、离线单 worker 重新执行完整 `build`：退出码 0，**BUILD SUCCESSFUL in 9s，10 tasks 中 5 executed、5 up-to-date，87 tests found / 87 successful / 0 failed / 0 skipped**。解包核对 `Implementation-Version: 1.0.0-release-r33`、modId `yutong_flag`、`mods.toml` 版本 `1.0.0-release-r33`、显示名与新增类入包；旧 beta jar 保留，未执行 clean。此次只改版本标识、元数据及文档，没有改动功能、协议 `15`、19 项配置或存档格式。
+- **加载冒烟** `runServer -PsmokeTicks=100` 在最终改名前、相同功能代码的 beta 标识成品上退出码 0，**BUILD SUCCESSFUL in 29s**，Done (3.011s)，到 100 tick 自动停服并保存 overworld/the_nether/the_end；`run/logs/latest.log` 8,378 字节，`Exception|ERROR` 匹配 0。按项目小改动无需重复冒烟规则，release 标识定稿后未重跑服务端，仅重新执行完整构建与 87 项测试并核对新成品元数据。
 - **未实机验收**：本环境没有真实 OpenGL 客户端或第二名玩家。因此不声称肉眼确认按钮布局/中文文案、新旗与旧档升级默认隐藏、隐藏后布面及阴影无残影、显示能立即看到正确姿态、主控制台不暂停移动、跨玩家同步、OP 拒绝和上传失败回退。以上由源码审查、纯逻辑/契约回归、完整构建、成品核对与空服加载证明到相应范围；真实游戏行为仍需同版双端与备份世界确认。
