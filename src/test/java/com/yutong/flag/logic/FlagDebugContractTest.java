@@ -127,4 +127,26 @@ class FlagDebugContractTest {
         assertTrue(screen.strings().contains("debug.yutong_flag.image_hint"));
         assertTrue(screen.methods().containsKey("keyPressed"));
     }
+
+    @Test
+    void bothConsolesRouteGalleryButtonsToTheBoundedPreviewPicker() throws IOException {
+        ClassShape overlay = shape("com/yutong/flag/client/ImagePickerOverlay");
+        assertTrue(overlay.methods().containsKey("render"));
+        assertTrue(overlay.methods().containsKey("mouseClicked"));
+        assertTrue(overlay.methods().containsKey("keyPressed"));
+        assertTrue(overlay.strings().contains("gui.yutong_flag.picker.server_title"));
+        assertTrue(overlay.strings().contains("gui.yutong_flag.picker.local_title"));
+
+        ClassShape core = shape("com/yutong/flag/client/FlagControlScreen");
+        assertTrue(core.strings().contains("com/yutong/flag/client/ImagePickerOverlay"));
+        assertTrue(core.strings().contains("gui.yutong_flag.open_gallery"));
+        assertTrue(core.strings().contains("gui.yutong_flag.open_local_gallery"));
+        assertFalse(core.methods().containsKey("cycleLocalGallery"), "local gallery must not advance by clicking a cycling button");
+        assertFalse(core.methods().containsKey("cycleServerGallery"), "server gallery must not advance by clicking a cycling button");
+
+        ClassShape wrench = shape("com/yutong/flag/client/WrenchScreen");
+        assertTrue(wrench.strings().contains("com/yutong/flag/client/ImagePickerOverlay"));
+        assertTrue(wrench.strings().contains("debug.yutong_flag.pick_gallery"));
+        assertTrue(wrench.methods().containsKey("rememberGallery"));
+    }
 }

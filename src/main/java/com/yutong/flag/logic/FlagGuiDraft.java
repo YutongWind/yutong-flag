@@ -187,6 +187,12 @@ public final class FlagGuiDraft {
     public boolean previewGallery() { return this.previewGallery; }
     public void setPreviewGallery(boolean value) { this.previewGallery = value; }
 
+    /** Picked from the gallery window: preview this exact existing id only. */
+    void setGalleryIdForPreview(String id) {
+        this.galleryId = id;
+        this.previewGallery = true;
+    }
+
     /** Keep the same image selected when the server reorders or extends the gallery. */
     public void updateGallery(List<String> ids) {
         if (ids == null || ids.isEmpty()) {

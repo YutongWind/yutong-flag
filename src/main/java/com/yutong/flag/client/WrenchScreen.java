@@ -2,6 +2,7 @@ package com.yutong.flag.client;
 
 import com.yutong.flag.logic.WrenchState;
 import com.yutong.flag.network.ModNetwork;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -10,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.lwjgl.glfw.GLFW;
+import java.util.List;
 
 /** Operator debug console. It only sends action tokens; the server owns templates, previews and undo. */
 @OnlyIn(Dist.CLIENT)
@@ -24,7 +26,11 @@ public final class WrenchScreen extends Screen {
     private Button undoButton;
     private Button clearButton;
     private Button waveButton;
+    private Button galleryButton;
     private int waveIndex;
+    /** Latest server gallery pushed to the client; also carries it across screen replacement. */
+    private static List<String> GALLERY_IDS = List.of();
+    private ImagePickerOverlay picker;
 
     public WrenchScreen(WrenchState state) {
         super(Component.translatable("gui.yutong_flag.wrench.title"));
@@ -34,6 +40,19 @@ public final class WrenchScreen extends Screen {
     public void acceptState(WrenchState next) {
         this.state = next;
         this.updateControls();
+    }
+
+    /** Gallery packets can arrive just before the wrench screen opens, so remember them statically. */
+    public static void rememberGallery(List<String> ids) {
+        GALLERY_IDS = List.copyOf(ids);
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof WrenchScreen screen && screen.picker != null) {
+            screen.picker.setItems(GALLERY_IDS);
+        }
+    }
+
+    public static void clearSessionState() {
+        GALLERY_IDS = List.of();
     }
 
     @Override
@@ -55,11 +74,13 @@ public final class WrenchScreen extends Screen {
         this.addButton(start + 2 * (cell + gap), y + 90, cell, 20, "debug.yutong_flag.animation", "animation");
         this.waveButton = this.addButton(start + 3 * (cell + gap), y + 90, cell, 20, "debug.yutong_flag.wave", "wave");
 
-        this.imageBox = new EditBox(this.font, start, y + 114, 266, 20, Component.translatable("debug.yutong_flag.image_hint"));
+        this.imageBox = new EditBox(this.font, start, y + 114, 178, 20, Component.translatable("debug.yutong_flag.image_hint"));
         this.imageBox.setMaxLength(128);
         this.imageBox.setValue(this.imageText);
         this.imageBox.setResponder(value -> this.imageText = value);
         this.addRenderableWidget(this.imageBox);
+        this.galleryButton = this.addButton(start + 182, y + 114, 88, 20,
+                "debug.yutong_flag.pick_gallery", "gallery");
         this.addButton(start + 270, y + 114, 42, 20, "debug.yutong_flag.clear_image", "image:");
         Button apply = Button.builder(Component.translatable("debug.yutong_flag.apply_image"), button -> this.submitImage())
                 .bounds(start + 316, y + 114, 88, 20).build();
@@ -72,6 +93,30 @@ public final class WrenchScreen extends Screen {
         this.updateControls();
     }
 
+    private void openGalleryPicker() {
+        if (this.picker != null) { return; }
+        this.setFocused(null);
+        this.picker = new ImagePickerOverlay(ImagePickerOverlay.Source.SERVER, GALLERY_IDS,
+                this.imageText.trim(), new ImagePickerOverlay.Handler() {
+                    @Override
+                    public void onPicked(ImagePickerOverlay.Source source, String key) {
+                        picker = null;
+                        imageText = key;
+                        if (imageBox != null) {
+                            imageBox.setValue(key);
+                            setFocused(imageBox);
+                        }
+                        updateControls();
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        picker = null;
+                        updateControls();
+                    }
+                });
+    }
+
     private void submitImage() {
         String id = this.imageBox == null ? "" : this.imageBox.getValue().trim();
         if (!id.isEmpty()) { ModNetwork.sendWrenchAction("image:" + id); }
@@ -79,6 +124,9 @@ public final class WrenchScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (this.picker != null) {
+            return this.picker.keyPressed(keyCode);
+        }
         if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)
                 && this.imageBox != null && this.imageBox.isFocused()) {
             this.submitImage();
@@ -90,6 +138,7 @@ public final class WrenchScreen extends Screen {
     private Button addButton(int x, int y, int width, int height, String key, String action) {
         Button button = Button.builder(Component.translatable(key), value -> {
             if (action == null) { this.onClose(); return; }
+            if ("gallery".equals(action)) { this.openGalleryPicker(); return; }
             if ("wave".equals(action)) {
                 float amplitude = WAVES[this.waveIndex % WAVES.length];
                 this.waveIndex++;
@@ -123,6 +172,43 @@ public final class WrenchScreen extends Screen {
             float next = WAVES[this.waveIndex % WAVES.length];
             this.waveButton.setMessage(Component.translatable("debug.yutong_flag.wave.next", next));
         }
+        if (this.galleryButton != null) {
+            this.galleryButton.active = !GALLERY_IDS.isEmpty();
+            this.galleryButton.setMessage(Component.translatable("debug.yutong_flag.pick_gallery", GALLERY_IDS.size()));
+        }
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.picker != null) {
+            return this.picker.mouseClicked(mouseX, mouseY, button, this.width, this.height);
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        return this.picker != null || super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        return this.picker != null || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (this.picker != null) {
+            return this.picker.mouseScrolled(delta);
+        }
+        return super.mouseScrolled(mouseX, mouseY, delta);
+    }
+
+    @Override
+    public void mouseMoved(double mouseX, double mouseY) {
+        if (this.picker == null) {
+            super.mouseMoved(mouseX, mouseY);
+        }
     }
 
     private void text(GuiGraphics graphics, String value, int x, int y, int color, int maxWidth) {
@@ -131,6 +217,10 @@ public final class WrenchScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        if (this.picker != null) {
+            this.picker.render(graphics, mouseX, mouseY, this.width, this.height);
+            return;
+        }
         graphics.fill(0, 0, this.width, this.height, 0x99000000);
         int x = (this.width - PANEL_W) / 2;
         int y = Math.max(8, (this.height - PANEL_H) / 2);

@@ -7,6 +7,7 @@ import com.yutong.flag.logic.FlagConsoleInputs;
 import com.yutong.flag.logic.FlagRedstoneAction;
 import com.yutong.flag.logic.FlagRedstoneRule;
 import com.yutong.flag.logic.FlagGuiDraft;
+import com.yutong.flag.logic.FlagGallerySelection;
 import com.yutong.flag.logic.FlagNameTable;
 import com.yutong.flag.logic.FlagScreenFit;
 import com.yutong.flag.logic.FlagSnapshot;
@@ -133,6 +134,8 @@ public class FlagControlScreen extends Screen {
     private Button renameButton;
     private Button renameConfirmButton;
     private Button renameCancelButton;
+    /** Modal gallery browser; when non-null it owns all input and rendering for this screen. */
+    private ImagePickerOverlay picker;
 
     private static final class PendingUpload {
         final UUID transferId;
@@ -295,6 +298,9 @@ public class FlagControlScreen extends Screen {
     public void applyGallery(List<String> ids) {
         GALLERY_IDS = List.copyOf(ids);
         for (FlagGuiDraft draft : DRAFTS.values()) { draft.updateGallery(GALLERY_IDS); }
+        if (this.picker != null && this.picker.source() == ImagePickerOverlay.Source.SERVER) {
+            this.picker.setItems(GALLERY_IDS);
+        }
         this.updateControls();
     }
 
@@ -388,11 +394,11 @@ public class FlagControlScreen extends Screen {
         this.uploadButton = addButton(rx + 166, y + 250, 160, 18, "gui.yutong_flag.upload",
                 b -> startUpload());
         this.localGalleryButton = addButton(rx, y + 274, 160, 18, "gui.yutong_flag.local_gallery_position",
-                b -> cycleLocalGallery());
+                b -> openLocalPicker());
         this.localRemoveButton = addButton(rx + 166, y + 274, 160, 18, "gui.yutong_flag.local_remove",
                 b -> removeLocalSelection());
         this.galleryButton = addButton(rx, y + 298, 160, 18, "gui.yutong_flag.gallery_position",
-                b -> cycleGallery());
+                b -> openServerPicker());
         this.applyGalleryButton = addButton(rx + 166, y + 298, 160, 18, "gui.yutong_flag.apply_gallery",
                 b -> applyGalleryImage());
         this.applyTransformButton = addButton(rx, y + 322, 160, 18, "gui.yutong_flag.apply_transform",
@@ -551,16 +557,12 @@ public class FlagControlScreen extends Screen {
         if (GALLERY_IDS.isEmpty()) {
             this.galleryButton.setMessage(Component.translatable("gui.yutong_flag.empty_gallery"));
         } else {
-            int position = GALLERY_IDS.indexOf(this.draft.selectedGalleryId());
-            this.galleryButton.setMessage(Component.translatable("gui.yutong_flag.gallery_position",
-                    position < 0 ? "-" : position + 1, GALLERY_IDS.size()));
+            this.galleryButton.setMessage(Component.translatable("gui.yutong_flag.open_gallery", GALLERY_IDS.size()));
         }
         if (LOCAL_GALLERY.isEmpty()) {
             this.localGalleryButton.setMessage(Component.translatable("gui.yutong_flag.empty_local_gallery"));
         } else {
-            int position = LOCAL_GALLERY.paths().indexOf(LOCAL_GALLERY.selected());
-            this.localGalleryButton.setMessage(Component.translatable("gui.yutong_flag.local_gallery_position",
-                    position < 0 ? "-" : position + 1, LOCAL_GALLERY.size()));
+            this.localGalleryButton.setMessage(Component.translatable("gui.yutong_flag.open_local_gallery", LOCAL_GALLERY.size()));
         }
     }
 
@@ -676,13 +678,56 @@ public class FlagControlScreen extends Screen {
         sendStyle(this.snapshot.imageId(), this.snapshot.transform().withWaveAmplitude(amplitude), false);
     }
 
-    private void cycleGallery() {
-        if (this.pendingUpload != null) { return; }
-        if (!GALLERY_IDS.isEmpty()) {
-            this.dropStagedLocal();
-            this.draft.cycleGallery(GALLERY_IDS);
-            this.updateControls();
+    /** Opens the modal grid; choosing a thumbnail stages a preview and never submits it. */
+    private void openServerPicker() {
+        if (this.pendingUpload != null || GALLERY_IDS.isEmpty()) { return; }
+        this.setFocused(null);
+        this.picker = new ImagePickerOverlay(ImagePickerOverlay.Source.SERVER, GALLERY_IDS,
+                this.draft.selectedGalleryId(), new ImagePickerOverlay.Handler() {
+                    @Override
+                    public void onPicked(ImagePickerOverlay.Source source, String key) {
+                        picker = null;
+                        if (FlagGallerySelection.select(draft, GALLERY_IDS, key)) {
+                            dropStagedLocal();
+                            lastResult = RequestResult.OK;
+                        }
+                        updateControls();
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        picker = null;
+                        updateControls();
+                    }
+                });
+        this.updateControls();
+    }
+
+    private void openLocalPicker() {
+        if (this.pendingUpload != null || LOCAL_GALLERY.isEmpty()) { return; }
+        List<String> keys = new ArrayList<>();
+        for (Path path : LOCAL_GALLERY.paths()) {
+            keys.add(path.toAbsolutePath().normalize().toString());
         }
+        Path selected = LOCAL_GALLERY.selected();
+        String selectedKey = selected == null ? "" : selected.toAbsolutePath().normalize().toString();
+        this.setFocused(null);
+        this.picker = new ImagePickerOverlay(ImagePickerOverlay.Source.LOCAL, keys, selectedKey,
+                new ImagePickerOverlay.Handler() {
+                    @Override
+                    public void onPicked(ImagePickerOverlay.Source source, String key) {
+                        picker = null;
+                        previewPickedLocal(key);
+                        updateControls();
+                    }
+
+                    @Override
+                    public void onCancelled() {
+                        picker = null;
+                        updateControls();
+                    }
+                });
+        this.updateControls();
     }
 
     /** Forget only the session's staged file; the path stays available in the local shelf. */
@@ -767,11 +812,20 @@ public class FlagControlScreen extends Screen {
         this.updateControls();
     }
 
-    private void cycleLocalGallery() {
-        if (this.pendingUpload != null || LOCAL_GALLERY.isEmpty()) { return; }
-        LOCAL_GALLERY.next();
-        Path selected = LOCAL_GALLERY.selected();
-        LocalPng loaded = selected == null ? null : readLocalPng(selected);
+    private void previewPickedLocal(String key) {
+        if (this.pendingUpload != null) { return; }
+        Path selected;
+        try {
+            selected = Path.of(key);
+        } catch (RuntimeException exception) {
+            this.lastResult = RequestResult.IMAGE_INVALID;
+            return;
+        }
+        if (!LOCAL_GALLERY.select(selected)) {
+            this.lastResult = RequestResult.IMAGE_INVALID;
+            return;
+        }
+        LocalPng loaded = readLocalPng(selected);
         if (loaded == null || loaded.result() != RequestResult.OK) {
             this.dropStagedLocal();
             this.lastResult = loaded == null ? RequestResult.IMAGE_INVALID : loaded.result();
@@ -779,7 +833,6 @@ public class FlagControlScreen extends Screen {
             this.stageLocalPreview(loaded);
             this.lastResult = RequestResult.OK;
         }
-        this.updateControls();
     }
 
     private void removeLocalSelection() {
@@ -889,6 +942,9 @@ public class FlagControlScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (this.picker != null) {
+            return this.picker.keyPressed(keyCode);
+        }
         if (!this.redstonePage && this.renaming && this.renameBox != null) {
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
                 this.submitRename();
@@ -909,18 +965,23 @@ public class FlagControlScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (this.picker != null) {
+            return this.picker.mouseClicked(mouseX, mouseY, button, this.width, this.height);
+        }
         FlagScreenFit fit = fit();
         return fit.containsLogical(mouseX, mouseY) && super.mouseClicked(fit.toDesignX(mouseX), fit.toDesignY(mouseY), button);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (this.picker != null) { return true; }
         FlagScreenFit fit = fit();
         return super.mouseReleased(fit.toDesignX(mouseX), fit.toDesignY(mouseY), button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (this.picker != null) { return true; }
         FlagScreenFit fit = fit();
         return super.mouseDragged(fit.toDesignX(mouseX), fit.toDesignY(mouseY), button,
                 fit.toDesignDelta(dragX), fit.toDesignDelta(dragY));
@@ -928,6 +989,9 @@ public class FlagControlScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (this.picker != null) {
+            return this.picker.mouseScrolled(delta);
+        }
         FlagScreenFit fit = fit();
         return fit.containsLogical(mouseX, mouseY)
                 && super.mouseScrolled(fit.toDesignX(mouseX), fit.toDesignY(mouseY), fit.toDesignDelta(delta));
@@ -935,6 +999,7 @@ public class FlagControlScreen extends Screen {
 
     @Override
     public void mouseMoved(double mouseX, double mouseY) {
+        if (this.picker != null) { return; }
         FlagScreenFit fit = fit();
         super.mouseMoved(fit.toDesignX(mouseX), fit.toDesignY(mouseY));
     }
@@ -942,6 +1007,10 @@ public class FlagControlScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
         this.renderBackground(graphics);
+        if (this.picker != null) {
+            this.picker.render(graphics, mouseX, mouseY, this.width, this.height);
+            return;
+        }
         FlagScreenFit fit = fit();
         graphics.pose().pushPose();
         graphics.pose().translate((float) fit.originX(), (float) fit.originY(), 0.0F);

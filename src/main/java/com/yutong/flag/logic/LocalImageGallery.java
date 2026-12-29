@@ -76,6 +76,20 @@ public final class LocalImageGallery {
         return added;
     }
 
+    /** Pick an existing thumbnail directly instead of advancing through the list. */
+    public boolean select(Path path) {
+        if (path == null) {
+            return false;
+        }
+        Path normalized = path.toAbsolutePath().normalize();
+        if (!this.paths.contains(normalized)) {
+            return false;
+        }
+        this.selected = normalized;
+        this.active = true;
+        return true;
+    }
+
     /** Advance to the next stored item (wrapping), activating the local preview. */
     public Path next() {
         if (this.paths.isEmpty()) {

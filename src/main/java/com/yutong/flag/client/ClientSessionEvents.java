@@ -15,7 +15,10 @@ public final class ClientSessionEvents {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         FlagControlScreen.clearSessionState();
+        WrenchScreen.clearSessionState();
         ClientImageCache.clearPendingRequests();
+        ClientImageCache.clearLocalTextures();
+        LocalThumbnailCache.clear();
     }
 
     @SubscribeEvent

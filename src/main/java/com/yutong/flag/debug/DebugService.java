@@ -169,6 +169,8 @@ public final class DebugService {
     public static boolean openWrench(ServerPlayer player) {
         Session s = session(player);
         if (!gate(player, s, "open")) { tell(player); sendState(player); return false; }
+        // The batch image picker previews the same authoritative server gallery as the core GUI.
+        FlagService.sendGallery(player);
         sendState(player, true);
         return true;
     }

@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前分支版本：**1.0.1-alpha-r35**（从 r21 分出的原版渲染分支）。运行说明与用户操作见 [README.md](README.md)，发布介绍见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r30–r32 恢复核心独立系统、原版实体追踪、同步绑定与逐帧匀速显示；r33 增加默认隐藏、手动或成功应用非空图片自动显示，并修复命令权限、目录、上传与暂停问题；r34 新增仅 OP 可用的调试扳手、模板和纯指令 `/flagbatch` 批处理。**r35 根据实机截图移除四方向复制、线长及成排连线，只保留右键核心取源与潜行右键单次粘贴；同时修复批量换图，界面与纯指令都接受图库 ID 或 `gallery/` 中 PNG 文件名（如 `kaz_01`、`kaz_01.png`），先导入规范化再生成待确认预览。** r35 网络协议升为 **17**，仍注册 15 种包；配置保持 19 项，不新增持久化字段、区块强制加载、远距或探针。98 项纯逻辑/契约测试、完整构建与 100 tick 专用服务端冒烟通过；没有真实客户端按钮、批量换图实际改旗或多人实机验收。以下 r04–r34 为保留的历史记录，当前行为以本节、代码地图 r35 条和文末 r35 记录为准。
+当前分支版本：**1.0.1-alpha-r36**（从 r21 分出的原版渲染分支）。运行说明与用户操作见 [README.md](README.md)，发布介绍见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r30–r32 恢复核心独立系统、原版实体追踪、同步绑定与逐帧匀速显示；r33 增加默认隐藏、手动或成功应用非空图片自动显示，并修复命令权限、目录、上传与暂停问题；r34 新增仅 OP 可用的调试扳手、模板和纯指令 /flagbatch 批处理；r35 移除四方向复制和线长，只保留取源与单次粘贴，并允许批量换图按 gallery/ 中 PNG 文件名导入或使用图库 ID。**r36 将核心控制台的本地图库、服务端图库以及调试扳手的图库选择改为两行五列有界缩略图弹窗：点选直接更新对应预览或输入框，不自动应用；每张图有固定格框、等比限界缩放和会话缓存，服务器缺图请求按间隔排队；上传、应用、清图、批量预览与确认逻辑保留。** r36 沿用网络协议 **17**、15 种包与 19 项配置，不新增持久化字段、区块强制加载、远距或探针。104 项纯逻辑/契约测试、完整构建与 100 tick 专用服务端冒烟通过；没有真实客户端弹窗、逐图渲染、点击选择或多人实机验收。以下 r04–r35 为保留的历史记录，当前行为以本节、代码地图 r36 条和文末 r36 记录为准。
 
 ## r04 需求对照
 
@@ -42,6 +42,7 @@
 - r33：`FlagRecord` 增加 `visible` 持久状态，旧 NBT 缺失或非法值默认 `false`；`FlagEntity` 增加 `DATA_VISIBLE` 同步访问器及 NBT 保存，`isInvisible()` 同时检查显隐，使原版实体调度器不单独提交阴影。`FlagEntityRenderer.render/shouldRender` 都要求可见且通过 canonical 守卫，隐藏时布面和 `super.render` 阴影均跳过；`FlagControlScreen.isPauseScreen()` 返回 `false`，单人打开主控制台时仍推进集成服务端。`FlagAction` 尾部扩展 `SHOW/HIDE`；`FlagSnapshot` 尾部增加可见性，`FlagStylePacket` 尾部增加是否应用图片的标志；`FlagService` 提供统一 `apply/show/hide` 路径，手动显隐不要求 OP，图片自动显示仅在显式非空应用成功后发生。姿态命令不复位隐藏状态；上传由授权路径完成后写入图库并自动显示。`/flag` 所有入口（含准星本地目标）统一校验 OP；名称解析走 `FlagDirectorySavedData`。新纯 `logic/FlagVisibility` 汇总隐藏/保持/显示决策，并加入可见性回归、扩展编译产物同步契约断言，总计 87 项。`ModNetwork.PROTOCOL="15"`，仍是既有的 13 种数据包，无新包、配置或依赖。完整构建的成品为 `yutong-flag-1.0.0-release-r33.jar`；r30–r32 保留为历史基线。
 - r34：新增开发调试与批处理。`registry/ModItems` 注册独立创造物品 `flag_wrench`，`registry/ModCreativeTabs` 加入该页签；`item/FlagWrenchItem` 右键有效核心捕获模板，潜行右键粘贴一面新旗，其余打开 `client/WrenchScreen`（不暂停单人集成服务端）。`command/FlagBatchCommand` 注册仅 OP 的 `/flagbatch`，与扳手共用 `debug/DebugService` 的会话、校验、预览、确认与撤销。纯 Java 类型：`FlagFacing` 保留四向稳定 id；`FlagTemplate` 只含图片、变换、朝向、显隐、红石规则与已保存运动输入；`FlagBatchKind`/`FlagBatchOperation` 描述单一批量属性转换，`.transform` 改完整变换，`.animation` 只改波幅/镜像/运动输入，清图保持显隐、套模板写模板显隐；`FlagBatchRules` 限制半径 1～256（默认 64）、连线 1～64（默认 5）、撤销项 256；`FlagMotionState` 捕获/恢复服务端运动与输入；`WrenchState` 是发往客户端的会话摘要。网络新增 `WrenchActionPacket`（C2S 有界动作动词与值，不求值任意命令文本）及 `WrenchStatePacket`（S2C 状态）；`FlagActionRequestPacket` 增加调试动作与载荷，`ModNetwork.PROTOCOL="16"`。`FlagEntity.captureMotionState/restoreMotionState` 与 `SpecialFlagBlock` 的激活放置水日志、`FlagService` 调试写入支持复制/撤销；`FlagRecord.setFacingName` 接受有限水平方向。`ClientPacketHandler` 转发状态/打开界面，双语各 177 键。`DebugService` 对每条入口再验配置权限与限流，取得当前维度半径内已加载的最近最多 256 个有效核心作为目标，不加载区块、不跨维度；确认重新校验目标集合/克隆站点/令牌过期与维度，变更即失效；批处理保存逐项撤销，复制失败可安全回滚；模板与实时源独立。新 `FlagBatchRegressionTest` 覆盖模板/单属性/运动与拷贝边界，`FlagDebugContractTest` 检查注册字段类型、物品/界面入口和调试服务签名；完整套件 97 项。未新增配置键、核心/实体 NBT、渲染器、远距/探针或依赖；历史 r30–r33 记录保留。
 - r35：简化调试扳手复制并修复批量换图。`debug/DebugService` 移除方向型 `previewClone*`、克隆计划/确认及会话线长，保留右键核心捕获模板、潜行右键 `pasteDirect` 单次独立粘贴与对应撤销；`WrenchActionPacket` 白名单删掉方向复制动作，新增 `public static boolean previewImage(ServerPlayer player, int radius, String requested)`：空或已存在规范哈希直接使用，否则调用 `ServerImageLibrary.importLocal(input, reason)` 校验并规范化源 PNG、写入图库并广播，再用规范哈希走正常批量预览。`previewBatch` 与 `previewImage` 都先经过共享 `gate` 再进入 `stageBatch`，不重复限流。`WrenchScreen` 移除四方向及线长控件，保留批量属性、波幅、图像输入、清图与确认/撤销；`submitImage()` 发送 `image:<输入>`，输入框聚焦按 Enter 与点击按钮一致。`WrenchState`/`WrenchStatePacket` 的同步概要去掉线长与待确认种类，保留半径、源名、模板、待确认计数、跳过数、撤销条数、反馈与 undoCount。纯逻辑 `WrenchState`/`FlagBatchRegressionTest` 更新构造；`FlagDebugContractTest` 锁定 `previewImage`、调用图库导入/广播、无方向复制服务端入口且界面不发送 `clone:*`。`FlagBatchCommand` 删除 `clone`、`cloneat`，`image` 改调 `previewImage`。`ModNetwork.PROTOCOL="17"`，注册包仍 15 种，无新配置/NBT/图库格式。
+- r36：图库改为有界缩略图弹窗。新增纯 Java `logic/ImagePickerGrid` 负责两行五列（每页 10 张）、固定 104×93 格含 5/6 像素间隙、页码夹取、格子命中与整数限界等比 fit；新增 `logic/FlagGallerySelection.select` 通过 `FlagGuiDraft.setGalleryIdForPreview` 只设规范 ID 与预览标记，不提交。`LocalImageGallery.select(Path)` 可点选现有规范化路径；旧下一项/轮换方法为兼容既有测试保留但界面不再调用。`client/ImagePickerOverlay` 自绘等比缩到视口的 568×270 模态面板，固定 96×66 棋盘底、逐格边框、选中/悬停框、文件名或截断 ID 标签、上一页/下一页/关闭和页码，点击面板外或 Esc 取消，独占 parent 输入；本地与服务端共用此控件。`client/LocalThumbnailCache` 仅在客户端会话缓存路径缩略图，限 64 MiB/64M 像素及 192×144，失败不反复解码；`FlagControlScreen.previewPickedLocal` 仍走原 PNG 校验 `readLocalPng`→`stageLocalPreview`，服务端选择走 `FlagGallerySelection.select` 并只预览。`ClientImageCache` 新增路径哈希的 `local/` 纹理槽、替换纹理前释放旧同 ID 动态纹理、登出释放本地纹理；服务器缺图用队列以 250ms 间隔发送，每帧至多一条，保留 5 秒重试、规范哈希限制与分块下载。`FlagControlScreen` 两个图库按钮改开弹窗，保留应用图库/上传并应用/清空/移出逻辑；`WrenchScreen` 增加静态最新图库、`rememberGallery` 与弹窗按钮，点选只写回 `imageText/imageBox`，点“批量换图”或输入框聚焦按 Enter 仍调用 `DebugService.previewImage` 生成待确认预览；`DebugService.openWrench` 先 `FlagService.sendGallery` 再发打开状态。`ClientPacketHandler` 把图库先记到 WrenchScreen 再转交 FlagControlScreen；`ClientSessionEvents` 登出清本地缩略图/图库/待发请求。
 - `logic/FlagConfig`、`config/yutong_flag/config.toml`：配置与库同根。运行时生成的配置在开发目录 `run/config/yutong_flag/`。
 
 ## 状态与同步约定
@@ -67,6 +68,7 @@
 - r33：协议升为 `15`，仍注册 13 种数据包、19 项配置和图库格式不变。`FlagSnapshot` 追加 `visible`；`FlagStylePacket` 追加 `appliesImage`；`FlagAction` 追加 `SHOW=…` 与 `HIDE` 枚举值；原版实体 metadata 新增 `DATA_VISIBLE` 布尔访问器。核心 NBT 新增可选 `visible`，缺失/旧 r32 数据默认隐藏，原绑定、图片、姿态、运动、规则保持。服务端仍按原版每 tick 移动和追踪，隐藏不改变权威位置、不停止红石或删除实体。因快照、样式、动作和同步数据布局变化，r33 不与 r32（`14`）及更早版本兼容；这 13 种包不等于 r21 的 13 种同布局，勿与其他分支混用。
 - r34：协议升为 `16`，在既有 13 种包上新增 `WrenchActionPacket`（C2S）和 `WrenchStatePacket`（S2C），`FlagActionRequestPacket` 载荷扩展调试动作和参数，共 15 种注册包。`WrenchState` 仅会话内存：半径、源名、模板、连线数、最近反馈、最多一个待确认预览摘要及撤销条数；退出登录或服务器清会话时消失，不写入世界 NBT。确认以服务端保存的待确认计划、当前玩家权限和重算目标为准，不信任客户端发来的目标、数量或模板；动作动词是固定白名单。`FlagTemplate` 拷贝图片/变换/朝向/显隐/红石/保存输入，不复用 UUID、名称、坐标、实体或当前移动；克隆在服务端生成独立核心记录和绑定实体，撤销只移除本次新建且 UUID 仍匹配的旗。其余已有快照、动作、样式、实体 metadata、核心/实体持久化、19 项配置和图库格式沿用 r33。r34 与 r33（`15`）及更早版本不互通，双端必须同版；调试额外数据非持久层变更。
 - r35：协议升为 `17`，仍注册 15 种数据包、19 项配置、图库、核心与实体持久化沿用。`WrenchState`/`WrenchStatePacket` 去掉 r34 的 `lineLength` 与 `pendingKind`（均只存在会话/同步包）；`WrenchActionPacket` 的调试白名单移除方向复制，保留粘贴/撤销及批量入口；请求包不再提供方向型复制动作。解码端拒绝已删除动作，旧 r34 客户端和新服务端的调试线格式不互通；请双端同用 r35。批量换图不增包：`image` 字符串先在服务端解析为已有哈希或经既有导入函数规范化入库，再生成普通批量预览；真正的改旗仍走确认并保存撤销。其余 r33 显隐同步、r32 连续显示、核心/实体/图库数据不变，不删除已有旗或存档。
+- r36：协议仍为 `17`，仍注册 15 种包，网络布局、核心/实体 NBT、19 项配置与图库格式未改。图库弹窗完全在客户端复用既有 `GallerySyncPacket` 与 `ImageRequestPacket`；缩略图不上传，选图不发送样式/调试动作。核心仍由原“应用图库图片/上传并应用”提交，扳手选图仍由既有 `image:<输入>` 动作生成服务端预览并确认；网络逐包限流未放宽，缺图请求改由客户端跨帧排队。双端同时使用 r36，旧 r34（协议 16）及更早版本不可混用。
 
 ## 配置、资源与安全边界
 
@@ -128,6 +130,8 @@
 
 | r35 `logicTest` / `build` | 显式 Oracle JDK 17、离线单 worker：`logicTest` 退出码 0，**BUILD SUCCESSFUL in 11s，98 tests found / 98 successful / 0 failed / 0 skipped，0 containers failed**；完整 `build` 退出码 0，**BUILD SUCCESSFUL in 12s，10 tasks 中 5 executed、5 up-to-date，98/98 成功**。成品 294,262 字节 / 174 条目，SHA-256 见末尾 r35 记录；历史 jar 保留，未 clean。 |
 | r35 `runServer -PsmokeTicks=100` | 离线单 worker 退出码 0，**BUILD SUCCESSFUL in 33s**，Done (3.637s)，到 100 tick 自动停服保存三个维度；`run/logs/latest.log` 8,682 字节，`Exception|ERROR` 匹配 0。只验证专用服务端能加载并保存，没有玩家连接、真实扳手点击、PNG 换图执行或实机批量改旗验收。 |
+| r36 `logicTest` / `build` | 显式 Oracle JDK 17、离线单 worker：`logicTest` 退出码 0，**BUILD SUCCESSFUL in 7s，104 tests found / 104 successful / 0 failed / 0 skipped，0 containers failed**；完整 `build` 退出码 0，**BUILD SUCCESSFUL in 10s，104/104 成功，0 失败、0 跳过**。成品 315,048 字节 / 185 条目，SHA-256 见末尾 r36 记录；历史 jar 保留，未 clean。 |
+| r36 `runServer -PsmokeTicks=100` | 离线单 worker 退出码 0，**BUILD SUCCESSFUL in 25s**，Done (2.286s)，到 100 tick 自动停服并保存三个维度；`run/logs/latest.log` 8,399 字节，`Exception|ERROR` 匹配 0。日志中的 `yutong_flag (version 1.0.1-alpha-r35 -> 1.0.1-alpha-r36)` 是开发存档的正常模组升级提示。只验证专用空服加载与保存，无玩家连接、客户端 OpenGL、缩略图显示、鼠标点选、上传或批量换图端到端验收。 |
 
 以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
@@ -154,11 +158,13 @@
 - **r33 验收边界**：本版按反馈将“默认显示、手动隐藏”改为**新建/加载/旧记录缺字段一律默认隐藏，手动显示或成功应用非空图片才显示**，并处理静态审查指出的暂停、OP 和状态污染问题。已通过纯逻辑/编译产物契约回归、完整构建、成品元数据与字节码核对，以及空开发服务端加载、运行、保存冒烟；**没有真实 OpenGL 客户端肉眼验收新旗默认隐藏、显示/隐藏按钮、旧世界升级默认隐藏、隐藏后旗布与阴影均无残留、隐藏旗仍随计划移动或继续红石、单人主界面不暂停、准星与名称命令 OP 校验、上传失败不污染图库或另一玩家同时修改时的一致性**。真实客户端与专用服务端均须使用 r33；升级前备份测试世界与图库。若从带旗世界升级，旧记录默认隐藏是预期行为，不应解释为旗面再次丢失。
 - **r34 验收边界**：本环境未连接真实 OpenGL 客户端，也没有第二名玩家或人工鼠标键盘操作；已做纯逻辑/契约测试、源码复核、完整构建、成品元数据与类列表核对及专用空服加载/保存冒烟。**未实机验收**扳手创造页签图标与中英文字、取源、面板排版/按钮、各 GUI 尺度、潜行右键粘贴、真实多旗范围的预览数量、换图与图标解码、升降及撤销恢复、方向线段克隆/水源/不可替换/未加载跳过、令牌过期或目标变化取消、跨维/远距不处理、非 OP 的每种命令/网络入口拒绝、多人并发限流和会话内存回收。冒烟日志中的 `1.0.0-release-r33 -> 1.0.1-alpha-r34` 是开发存档升级提示，不是失败；没有真实批处理或客户端验收。升级前备份测试世界与配置，双端均用同版 r34。
 - **r35 验收边界**：用户截图显示 r34 面板仍保留四方向复制，并反馈 `kaz_01` 与 `kaz_01.png` 在批量换图输入框中都不能显示图片。本版已移除方向按钮、线长、方向型服务端入口与 `clone`/`cloneat` 命令，并用纯逻辑/契约测试、完整构建、成品字节码和空服加载核对；换图沿用既有 `ServerImageLibrary.importLocal` 文件名解析与规范化入库路径，现有文件名/PNG 规范化测试一起通过，新契约确认 `DebugService.previewImage` 调用导入和广播。**没有真实 OpenGL 客户端复测按钮布局、Enter 键、实际源 PNG 导入与批处理确认应用，亦没有在真实服务器中验证完整 UI→服务端→图库→确认→旗面变化链路**；仍需双端 r35 与备份后的图库/世界做实机确认。用户自己的 TestClient 进程未被关闭或改动。
+- **r36 验收边界**：用户确认 r35 可正常使用后提出图库缩略图弹窗需求。本版通过纯网格/选择/契约测试、离线完整构建与专用空服冒烟，逐格边界、整数 fit、分页、只预览不改草稿、无旧循环入口等均有检查；**没有真实 OpenGL 客户端验证弹窗在不同窗口缩放比下的排版、实际动态纹理生成/释放、本地大图缩放质量或逐帧解码节奏、服务器缺图排队与多张分页加载、缩略图/关闭/翻页/Esc/滚轮的实机输入，也没有完成真实客户端选图→应用/上传或扳手选图→批量预览→确认的端到端流程**。需双端 r36、备份测试世界与 `gallery/` 后实机确认；本地新增 PNG 仅客户端预览，批量弹窗只列服务器图库，不会把本地路径当成服务器图片。
 
 ## 版本与发布记录
 
 - **1.0.1-alpha-r34**：新增仅 OP 的开发调试工具。创造页签调试扳手可捕获非身份模板、打开预览面板、潜行右键粘贴独立新旗；`/flagbatch` 覆盖半径内统一显隐、升降、停止、复位、换图/清图、波幅/镜像/朝向、模板全属性/变换/动画/运动/红石及单线复制。默认半径 64（1～256）、线长 5（1～64），只处理同维已加载目标；所有编辑先预览再确认，令牌约 2 分钟，变更失效，仅可撤销该玩家最近一次内存记录。协议 `16` 新增调试状态包并扩展请求包（共 15 种包），19 项配置和原有持久化不变，无远距通道/探针。97 项测试、完整构建与 100 tick 空服冒烟通过，未真实客户端/批处理实机验收。成品与哈希见文末 r34 记录。
 - **1.0.1-alpha-r35**：根据实机截图移除调试扳手的北/东/南/西方向复制、线长、复制预览及 `/flagbatch clone`/`cloneat`，只保留右键核心取源、潜行右键单面新旗粘贴；批量换图界面和纯指令改为同时接受已有图库 ID 或 `gallery/` 中 PNG 文件名（`kaz_01`、`kaz_01.png`），源图经服务端验证规范化入库与图库广播后只生成待确认预览，输入框 Enter 可提交，清图仍为独立动作。协议 `17` 仍 15 种包，19 项配置与核心/实体/图库持久化不变，无远距或探针。98 项测试、完整构建和 100 tick 空服冒烟通过，未真实客户端实测。成品与哈希见文末 r35 记录。
+- **1.0.1-alpha-r36**：核心控制台本地/服务端图库与扳手图库选择改为两行五列有界缩略图弹窗，点选只预览或填入输入框，应用/上传/清图及批量预览确认逻辑保留；协议仍 17、15 种包、19 项配置。
 - **1.0.0-release-r33**：新增持久化与同步的旗面显隐。新旗、加载旗及缺少新字段的旧记录默认隐藏；主界面按钮手动显示/隐藏，成功应用非空图片自动显示；姿态、镜像、波幅、改名、移动、红石不自动显示，隐藏不暂停模拟、不删实体但跳过布面与独立阴影。主界面不暂停集成服务端；准星本地 `/flag` 同验 OP，名称解析走权威目录；上传成功落盘后才入图库并自动显示，失败不污染状态。协议升 `15`，仍 13 种包、19 项配置，NBT 增可选 `visible`；87 项纯逻辑测试、完整构建与 100 tick 空服冒烟通过，未实机验收。详见文末 r33 记录。
 - **1.0.0-beta-r32**：补回移动旗面的连续匀速显示。客户端使用已同步的起点、目标、总时长、版本与单调时钟，从当前高度按剩余分数时长逐帧采样；同一版本被量化或稀疏发送的位置不再驱动布面速度，服务端等距步进和权威落点不变。连续偏移只作用于旗布，原版阴影仍跟原版坐标。协议仍 `14`、19 项配置、NBT 与包集合沿用；新增 6 项采样回归（总计 86 项），完整构建与 100 tick 服务端冒烟通过，无真实客户端验收。详见文末 r32 记录。
 - **1.0.0-beta-r31**：修复 r30 的客户端旗面与阴影完全不绘制。将核心绑定从仅服务端字段改为 `OPTIONAL_BLOCK_POS` 实体同步数据并保留唯一旗面守卫，显示不再依赖未同步的 NBT/字段；不要求重建已有旗。协议 `14`，13 种包、19 项配置及 NBT 三键沿用；新增编译产物同步契约回归，80 项纯逻辑测试、完整构建与 100 tick 服务端冒烟通过，无真实客户端实机验收。详见文末 r31 记录。
@@ -632,3 +638,28 @@ r14 已交付后，用户基于核心控制台截图与服务端 `gallery` 目�
 - **成品** `build/libs/yutong-flag-1.0.1-alpha-r35.jar`：**294,262 字节 / 174 条目**，SHA-256 `2C602D21D05DACC61114EC942E58D2ED33668FCF3997C2A3B6061210A9971637`。解包确认 `Implementation-Version: 1.0.1-alpha-r35`、modId `yutong_flag`、`mods.toml` 版本 r35、双语言文件各 1 份、无 r34 方向复制计划类；`javap` 确认 `WrenchScreen.submitImage/keyPressed`、`DebugService.previewImage`，状态包与状态记录不再有旧方向字段。旧 r34 及更早 jar 保留，不 clean。
 - **加载冒烟** `runServer -PsmokeTicks=100` 离线单 worker **EXIT 0，BUILD SUCCESSFUL in 33s，Done (3.637s)**，到 100 tick 停服并保存 overworld/the_nether/the_end；`run/logs/latest.log` 8,682 字节，`Exception|ERROR` 匹配 0。只证明成品能在专用开发服加载、运行与保存，没有玩家点击扳手、真实 `kaz_01` 导入后确认改旗、图库广播到客户端或多人范围测试。构建前已存在用户自己的图形 TestClient（PID 44408），全程未操作它；构建/冒烟后仅该用户客户端仍在运行，无 Gradle 残留。
 - **未实机验收**：没有真实 OpenGL 客户端重开面板核对裁剪/按钮/Enter 交互，也没有用实际服务器图库做新文件名导入→预览→确认→显示完整链路。需要双端 r35 并备份世界与 `gallery/` 后实测；若源文件非测试用，确认磁盘上的名称和位置，不要把真实任意路径填进受控文件名输入。
+
+## 1.0.1-alpha-r36 图库缩略图弹窗（2026-12-29）
+
+### 需求与设计取舍
+
+- 用户确认 r35 稳定后提出：本地图库与服务器图库不再点击轮换条目，而是打开新窗口，以两行五列缩略图预览，点谁选谁；选中结果显示在核心 GUI 的旗帜预览，批量换图同样通过弹窗预览选取；上传与应用按钮的逻辑不改；每张缩略图必须有明确边界，不能由大图撑满界面。
+- 使用客户端模态覆盖层 `ImagePickerOverlay`，不改 Screen 父对象，不增加网络包。核心 UI 点选仅改变本地草稿的预览选择，保留“应用图库图片/上传并应用”的显式提交；上传和提交仍按原逻辑走服务端。批量换图是 OP 服务端预览与确认，因此扳手弹窗只展示服务器图库并写回规范 ID，不自动请求改动，不把本地文件面板当作服务器批量源。
+
+### 纯逻辑与客户端缓存
+
+- `logic/ImagePickerGrid` 固定 `COLUMNS=5`、`ROWS=2`、`PAGE_SIZE=10`、格 `104×93`、间距 `5/6`，`pageCount/clampPage/itemIndex/cellAt/fit` 均为纯 Java。图片按统一比例缩到框内且居中，恰好等比时保留整像素；越界/间隙不命中格子。`logic/FlagGallerySelection.select` 仅对有效草稿与既有规范 ID 设 `previewGallery` 选择，不写服务端；`FlagGuiDraft` 的旧循环方法和 `LocalImageGallery.next` 仅为兼容旧测试保留，界面没有调用。
+- `LocalThumbnailCache` 按规范化绝对路径键缓存缩略图，限 64 MiB/64M 像素及最大 192×144，解码/缩放后生成小动态纹理；每帧最多允许一次新解码，坏文件标记后不无限重试。`ClientImageCache` 新增 `local/<sha256(路径)>` 缓存键，不把本地路径伪装成服务器图库 ID；替换同 ID 纹理前释放旧纹理，登出释放本地槽与缓存并清待发队列。服务器缩略图沿用内容寻址校验、分块下载和 5 秒失败重试；新增 250ms 间隔请求队列，每帧最多一条，避免打开十张页面瞬间超过默认服务端读取速率。
+- `ImagePickerOverlay` 以固定 568×270 设计面板等比缩放到当前视口，背景独立遮罩，格子含固定 96×66 预览区、逐格背景/边框、悬停蓝框与选中金框。文件名/哈希标签超宽省略，避免图文越出格子。页码、上一页/下一页、关闭与关闭回调均保留；滚轮、左右方向键、Esc/点击外部取消、点击格子按逆变换命中，打开时独占父界面输入和绘制。客户端重新登录/退出清理会话纹理和列表。
+
+### 接入与兼容
+
+- `FlagControlScreen` 本地/服务器图库按钮改开弹窗并显示数量；选本地路径先规范化并仅在会员本地图库中 `select`，再走原有 `readLocalPng`/大小与像素校验/`stageLocalPreview`，坏文件报原错误；选服务器 ID 后只切换预览并丢弃暂存本地预览。`applyGallery` 给已打开的服务器弹窗刷新列表；原“应用图库图片、上传并应用、清除图片/外观、移出本地图库”未改。
+- `WrenchScreen` 记住最新 `GallerySyncPacket` 列表，在图像框旁提供弹窗按钮；选择只把规范 ID 填入输入框并聚焦，不提交。点击批量换图或聚焦输入框按 Enter 仍走 `DebugService.previewImage`，文件名/ID 可解析入库但须确认才应用。打开扳手先发图库再发调试状态，避免列表为空；登出清输入态图库。
+- 协议保持 `17`、15 种包，19 项配置、图库/核心/实体持久化不变。双端同时更新 r36，不兼容 r34（16）及更早协议；r35 与 r36 线协议相同，但新界面需客户端更新才可见。未改上传、应用、服务端图库权限或批量确认规则。
+
+### 验证、成品与未实机边界
+
+- 新增 `ImagePickerGridTest`、`FlagGallerySelectionTest` 并扩展 `FlagDebugContractTest`，检查两行五列页覆盖、命中/间隙、等比限界与极大极小图尺寸、选择只预览不改名不改草稿、弹窗/图库接线。首次 fit 单测出现浮点缩放少 1 像素，已改整数限制边计算；最终 `logicTest` EXIT 0，**BUILD SUCCESSFUL in 7s，104 tests found / 104 successful / 0 failed / 0 skipped，0 containers failed**。语言 JSON 可解析，新增键用于弹窗标题/空态/翻页/关闭/加载中/不可预览与扳手图库按钮。
+- 完整 `build` EXIT 0，**BUILD SUCCESSFUL in 10s，104/104 成功**。成品 `build/libs/yutong-flag-1.0.1-alpha-r36.jar`：**315,048 字节 / 185 条目**，SHA-256 `FC4A61434A9CA407245CEBF09553CFA7E04A28BE2B94DCF154FB00C99649F74D`；JAR 包含 ImagePickerGrid、FlagGallerySelection、ImagePickerOverlay、LocalThumbnailCache 及双语资源，无旧 CloneRequest/CloneCandidate 类。旧 r35 及更早 jar 保留，不 clean。日志位于 `%TEMP%/yutong-r36-*.log`，不写入项目。
+- 专用空服 `runServer -PsmokeTicks=100` EXIT 0，**BUILD SUCCESSFUL in 25s，Done (2.286s)**，100 tick 自动停服并保存三个维度；`run/logs/latest.log` 8,399 字节，`Exception|ERROR` 0。只证明打包后的模组能在专用空服加载/运行/保存，无真实 OpenGL 客户端、鼠标点选、缩略图像素、上传或批量改旗端到端验收；请双端 r36 后先备份测试世界与图库再复测。

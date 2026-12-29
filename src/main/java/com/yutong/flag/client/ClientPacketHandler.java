@@ -44,6 +44,7 @@ public final class ClientPacketHandler {
 
     public static void handleGallery(GallerySyncPacket packet) {
         Minecraft minecraft = Minecraft.getInstance();
+        WrenchScreen.rememberGallery(packet.ids());
         if (minecraft.screen instanceof FlagControlScreen screen) {
             screen.applyGallery(packet.ids());
         }

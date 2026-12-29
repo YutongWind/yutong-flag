@@ -15,11 +15,17 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Render-thread owned registry of server-sanitised PNG textures and chunk downloads. */
@@ -30,10 +36,15 @@ public final class ClientImageCache {
     private static final int MAX_TRANSFER = 64 * 1024 * 1024;
     private static final Pattern ID = Pattern.compile("[0-9a-f]{64}");
     private static final long REQUEST_RETRY_NANOS = 5_000_000_000L;
+    /** Stay below the default server read allowance so a gallery page loads without a burst. */
+    private static final long REQUEST_SPACING_NANOS = 250_000_000L;
     private static final Map<String, TrackedTexture> TEXTURES = new HashMap<>();
     private static final Map<String, Download> DOWNLOADS = new HashMap<>();
     /** Last request/activity time. A dropped rate-limited read is retried without blocking remote flags forever. */
     private static final Map<String, Long> REQUESTED = new HashMap<>();
+    private static final Deque<String> REQUEST_QUEUE = new ArrayDeque<>();
+    private static final Set<String> QUEUED_IDS = new HashSet<>();
+    private static long lastRequestNanos;
 
     private ClientImageCache() {
     }
@@ -58,20 +69,47 @@ public final class ClientImageCache {
         if (texture == null && ID.matcher(id).matches()) {
             Download download = DOWNLOADS.get(id);
             long now = System.nanoTime();
-            long since = download != null ? now - download.lastActivityNanos
-                    : REQUESTED.containsKey(id) ? now - REQUESTED.get(id) : Long.MAX_VALUE;
-            if (since >= REQUEST_RETRY_NANOS) {
+            if (download != null && now - download.lastActivityNanos >= REQUEST_RETRY_NANOS) {
                 DOWNLOADS.remove(id);
-                REQUESTED.put(id, now);
-                ModNetwork.requestImage(new ImageRequestPacket(id));
+                REQUESTED.remove(id);
+            } else if (download == null && REQUESTED.containsKey(id)
+                    && now - REQUESTED.get(id) >= REQUEST_RETRY_NANOS) {
+                REQUESTED.remove(id);
             }
+            if (!hasTextureOrDownload(id) && !REQUESTED.containsKey(id)) {
+                if (QUEUED_IDS.add(id)) {
+                    REQUEST_QUEUE.addLast(id);
+                }
+            }
+            pumpRequests(now);
         }
         return texture;
+    }
+
+    private static boolean hasTextureOrDownload(String id) {
+        return TEXTURES.containsKey(id) || DOWNLOADS.containsKey(id);
+    }
+
+    private static void pumpRequests(long now) {
+        if (REQUEST_QUEUE.isEmpty() || (lastRequestNanos != 0L && now - lastRequestNanos < REQUEST_SPACING_NANOS)) {
+            return;
+        }
+        String id = REQUEST_QUEUE.pollFirst();
+        QUEUED_IDS.remove(id);
+        if (id == null || hasTextureOrDownload(id) || REQUESTED.containsKey(id)) {
+            return;
+        }
+        REQUESTED.put(id, now);
+        lastRequestNanos = now;
+        ModNetwork.requestImage(new ImageRequestPacket(id));
     }
 
     public static void clearPendingRequests() {
         DOWNLOADS.clear();
         REQUESTED.clear();
+        REQUEST_QUEUE.clear();
+        QUEUED_IDS.clear();
+        lastRequestNanos = 0L;
     }
 
     public static boolean has(String id) {
@@ -81,6 +119,39 @@ public final class ClientImageCache {
     /** Registers a locally selected preview only; it is never visible to other players. */
     public static void putLocalPreview(BufferedImage image) {
         register(LOCAL_PREVIEW, image);
+    }
+
+    /** Session-local gallery thumbnails are keyed by path and never downloaded from the server. */
+    static String localThumbnailId(String normalizedPath) {
+        try {
+            return "local/" + sha256(normalizedPath.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
+    }
+
+    static TrackedTexture putLocalThumbnail(String normalizedPath, BufferedImage image) {
+        String id = localThumbnailId(normalizedPath);
+        register(id, image);
+        return TEXTURES.get(id);
+    }
+
+    static TrackedTexture getLocalThumbnail(String normalizedPath) {
+        return TEXTURES.get(localThumbnailId(normalizedPath));
+    }
+
+    /** Called on logout so local-file thumbnails do not survive into another session. */
+    public static void clearLocalTextures() {
+        TextureManager manager = Minecraft.getInstance().getTextureManager();
+        Iterator<Map.Entry<String, TrackedTexture>> iterator = TEXTURES.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<String, TrackedTexture> entry = iterator.next();
+            String id = entry.getKey();
+            if (LOCAL_PREVIEW.equals(id) || id.startsWith("local/")) {
+                manager.release(entry.getValue().location());
+                iterator.remove();
+            }
+        }
     }
 
     public static void handleChunk(ImageChunkPacket packet) {
@@ -149,6 +220,10 @@ public final class ClientImageCache {
         texture.upload();
         TextureManager manager = Minecraft.getInstance().getTextureManager();
         ResourceLocation location = new ResourceLocation("yutong_flag", "dynamic/" + id);
+        TrackedTexture previous = TEXTURES.remove(id);
+        if (previous != null) {
+            manager.release(previous.location());
+        }
         manager.register(location, texture);
         TEXTURES.put(id, new TrackedTexture(location, width, height));
     }
