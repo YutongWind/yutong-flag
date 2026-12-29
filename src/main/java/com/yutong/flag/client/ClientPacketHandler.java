@@ -8,6 +8,7 @@ import com.yutong.flag.network.ImageChunkPacket;
 import com.yutong.flag.network.OpenControlGuiPacket;
 import com.yutong.flag.network.FlagPanelBindResultPacket;
 import com.yutong.flag.network.FlagRenameResultPacket;
+import com.yutong.flag.network.WrenchStatePacket;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -50,5 +51,14 @@ public final class ClientPacketHandler {
 
     public static void handleImageChunk(ImageChunkPacket packet) {
         ClientImageCache.handleChunk(packet);
+    }
+
+    public static void handleWrenchState(WrenchStatePacket packet) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (packet.open()) {
+            minecraft.setScreen(new WrenchScreen(packet.state()));
+        } else if (minecraft.screen instanceof WrenchScreen screen) {
+            screen.acceptState(packet.state());
+        }
     }
 }

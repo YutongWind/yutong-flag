@@ -23,10 +23,8 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // 1.0.0-beta-r31: vanilla-tracked cloth only, with the bound core position
-    // carried in entity metadata for the client's single-owner render guard.
-    // The r21 packet set is unchanged, but this metadata layout requires r31 on both sides.
-    public static final String PROTOCOL = "15";
+    // r34 adds operator debug templates, preview tokens, batch edits and a wrench state screen.
+    public static final String PROTOCOL = "16";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;
@@ -47,6 +45,8 @@ public final class ModNetwork {
         CHANNEL.registerMessage(nextId++, FlagPanelBindResultPacket.class, FlagPanelBindResultPacket::encode, FlagPanelBindResultPacket::decode, ModNetwork::handlePanelBindResult, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(nextId++, FlagRenamePacket.class, FlagRenamePacket::encode, FlagRenamePacket::decode, ModNetwork::handleRename, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(nextId++, FlagRenameResultPacket.class, FlagRenameResultPacket::encode, FlagRenameResultPacket::decode, ModNetwork::handleRenameResult, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(nextId++, WrenchActionPacket.class, WrenchActionPacket::encode, WrenchActionPacket::decode, ModNetwork::handleWrenchAction, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(nextId++, WrenchStatePacket.class, WrenchStatePacket::encode, WrenchStatePacket::decode, ModNetwork::handleWrenchState, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendOpenGui(ServerPlayer player, OpenControlGuiPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
@@ -59,12 +59,14 @@ public final class ModNetwork {
     public static void requestImage(ImageRequestPacket packet) { CHANNEL.sendToServer(packet); }
     public static void sendSync(ServerPlayer player, FlagStateSyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
     public static void sendGallery(ServerPlayer player, GallerySyncPacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
+    public static void sendWrenchAction(String action) { CHANNEL.sendToServer(new WrenchActionPacket(action)); }
+    public static void sendWrenchState(ServerPlayer player, WrenchStatePacket packet) { CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet); }
 
-    private static void client(NetworkEvent.Context context, Runnable runnable) {
+    public static void client(NetworkEvent.Context context, Runnable runnable) {
         context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> runnable));
         context.setPacketHandled(true);
     }
-    private static void server(Supplier<NetworkEvent.Context> supplier, java.util.function.Consumer<ServerPlayer> action) {
+    public static void server(Supplier<NetworkEvent.Context> supplier, java.util.function.Consumer<ServerPlayer> action) {
         NetworkEvent.Context context = supplier.get();
         context.enqueueWork(() -> { ServerPlayer player = context.getSender(); if (player != null) { action.accept(player); } });
         context.setPacketHandled(true);
@@ -91,6 +93,12 @@ public final class ModNetwork {
     }
     private static void handleRenameResult(FlagRenameResultPacket packet, Supplier<NetworkEvent.Context> ctx) {
         client(ctx.get(), () -> ClientPacketHandler.handleRenameResult(packet));
+    }
+    private static void handleWrenchState(WrenchStatePacket packet, Supplier<NetworkEvent.Context> ctx) {
+        client(ctx.get(), () -> ClientPacketHandler.handleWrenchState(packet));
+    }
+    private static void handleWrenchAction(WrenchActionPacket packet, Supplier<NetworkEvent.Context> ctx) {
+        server(ctx, player -> com.yutong.flag.debug.DebugService.handleClientAction(player, packet.action()));
     }
     private static void handleRename(FlagRenamePacket packet, Supplier<NetworkEvent.Context> ctx) {
         server(ctx, player -> {

@@ -637,6 +637,18 @@ public final class FlagService {
         }
     }
 
+    /** Operator-gated entry points for debug tools; permission is rechecked on the server. */
+    public static boolean isOperator(ServerPlayer player) { return validPlayer(player) && permitted(player); }
+
+    public static boolean allowDebugRequest(ServerPlayer player, String what) {
+        return isOperator(player) && rate(player, "debug " + what);
+    }
+
+    /** Broadcast an administrative batch change, including back to the operator. */
+    public static void notifyAllViewers(ServerLevel level, BlockPos location) {
+        notifyViewers(level, location, null);
+    }
+
     public static FlagSnapshot snapshot(ServerPlayer player, BlockPos pos) {
         return snapshot(player, ControlTarget.core(player.serverLevel().dimension(), pos));
     }

@@ -179,6 +179,11 @@ public class SpecialFlagBlock extends Block implements EntityBlock, SimpleWaterl
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (level instanceof ServerLevel server && server.getBlockEntity(pos) instanceof SpecialFlagBlockEntity core) {
+            // Creative Ctrl+pick copies BlockEntityTag into the item. A newly placed
+            // core must never inherit that identity, record, rule or motion. onLoad
+            // may have made a fresh system before the copied tag was merged; wipe
+            // it here and let ensureCore clean up the temporary fresh entry/entity.
+            core.resetFlagData();
             FlagService.ensureCore(server, pos, core);
         }
     }

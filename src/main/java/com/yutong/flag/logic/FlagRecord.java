@@ -45,6 +45,7 @@ public final class FlagRecord {
     public void setFacing(Direction value) {
         this.facing = value != null && value.getAxis().isHorizontal() ? value : Direction.NORTH;
     }
+    public void setFacingName(String value) { setFacing(Direction.byName(value)); }
 
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();

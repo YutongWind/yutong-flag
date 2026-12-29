@@ -22,6 +22,8 @@ public final class ModItems {
             () -> new BlockItem(ModBlocks.FLAG_POLE_SPECIAL.get(), new Item.Properties()));
     public static final RegistryObject<Item> FLAG_CONTROL_PANEL = ITEMS.register("flag_control_panel",
             () -> new com.yutong.flag.item.FlagControlPanelItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> FLAG_WRENCH = ITEMS.register("flag_wrench",
+            () -> new com.yutong.flag.item.FlagWrenchItem(new Item.Properties().stacksTo(1)));
 
     private ModItems() {
     }

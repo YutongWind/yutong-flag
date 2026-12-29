@@ -141,6 +141,25 @@ public class FlagEntity extends Entity {
         this.publishAnimationState();
     }
 
+    /** Capture the complete authoritative plan so an operator undo resumes the exact remainder. */
+    public com.yutong.flag.logic.FlagMotionState captureMotionState() {
+        return new com.yutong.flag.logic.FlagMotionState(this.getY(), this.targetY, this.moveSpeed,
+                this.moveTicksRemaining, this.isMoving, this.defaultY);
+    }
+
+    /** Restore a captured plan on the server and notify clients as one new animation revision. */
+    public void restoreMotionState(com.yutong.flag.logic.FlagMotionState state) {
+        this.setPos(this.getX(), state.y(), this.getZ());
+        this.targetY = state.targetY();
+        this.moveSpeed = state.speed();
+        this.moveTicksRemaining = state.ticksRemaining();
+        this.isMoving = state.moving();
+        this.defaultY = state.defaultY();
+        this.animationStartY = state.y();
+        this.animationTotalTicks = state.moving() ? state.ticksRemaining() : 0;
+        this.publishAnimationState();
+    }
+
     /**
      * Publish only the plan (start, target, duration and a revision), never a
      * stream of coordinates. Revision changes mark start/stop/reset/completion.

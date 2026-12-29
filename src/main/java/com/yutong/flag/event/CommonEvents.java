@@ -1,6 +1,8 @@
 package com.yutong.flag.event;
 
 import com.yutong.flag.command.FlagCommand;
+import com.yutong.flag.command.FlagBatchCommand;
+import com.yutong.flag.debug.DebugService;
 import com.yutong.flag.logic.FlagService;
 import com.yutong.flag.logic.ServerImageLibrary;
 import com.yutong.flag.network.ImageTransferManager;
@@ -19,10 +21,11 @@ public final class CommonEvents {
     public static void onPlayerLoggedOut(PlayerLoggedOutEvent event) {
         FlagService.onPlayerLoggedOut(event.getEntity().getUUID());
         ImageTransferManager.onLogout(event.getEntity().getUUID());
+        DebugService.onLogout(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
-    public static void onServerStopping(ServerStoppingEvent event) { FlagService.onServerStopping(); }
+    public static void onServerStopping(ServerStoppingEvent event) { FlagService.onServerStopping(); DebugService.clear(); }
 
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
@@ -37,5 +40,8 @@ public final class CommonEvents {
     }
 
     @SubscribeEvent
-    public static void onRegisterCommands(RegisterCommandsEvent event) { FlagCommand.register(event.getDispatcher()); }
+    public static void onRegisterCommands(RegisterCommandsEvent event) {
+        FlagCommand.register(event.getDispatcher());
+        FlagBatchCommand.register(event.getDispatcher());
+    }
 }

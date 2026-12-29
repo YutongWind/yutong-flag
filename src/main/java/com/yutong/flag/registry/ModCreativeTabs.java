@@ -31,6 +31,7 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.FLAG_POLE.get());
                         output.accept(ModItems.FLAG_POLE_SPECIAL.get());
                         output.accept(ModItems.FLAG_CONTROL_PANEL.get());
+                        output.accept(ModItems.FLAG_WRENCH.get());
                     })
                     .build());
 
