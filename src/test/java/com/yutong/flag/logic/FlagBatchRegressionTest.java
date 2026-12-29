@@ -143,11 +143,12 @@ class FlagBatchRegressionTest {
 
     @Test
     void wrenchStateNormalisesMissingTextAndMotionSnapshotsRejectInvalidValues() {
-        WrenchState empty = new WrenchState(64, null, null, null, null, 0, 0, 0, 0, null, null, 0, 0, 0);
+        WrenchState empty = new WrenchState(64, null, null, null, 0, 0, 0, null, null, 0, 0, 0);
         assertNull(empty.template());
         assertEquals("", empty.sourceName());
         assertEquals("", empty.pendingToken());
-        assertEquals("", empty.pendingKind());
+        assertEquals(0, empty.pendingCount());
+        assertEquals(0, empty.undoCount());
         assertEquals("", empty.noticeKey());
         assertEquals("", empty.noticeArg());
 

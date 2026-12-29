@@ -18,6 +18,7 @@ import com.yutong.flag.logic.FlagTransform;
 import com.yutong.flag.logic.RequestResult;
 import com.yutong.flag.logic.ServerImageLibrary;
 import com.yutong.flag.logic.WrenchState;
+import com.yutong.flag.network.ImageTransferManager;
 import com.yutong.flag.network.WrenchStatePacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -47,14 +48,13 @@ import java.util.UUID;
 
 /**
  * Server-authoritative operator tools. Every mutation is permission- and rate-checked
- * here, never only in the item or screen. Batch and line edits require a short-lived
+ * here, never only in the item or screen. Batch edits require a short-lived
  * preview token; one recent undo is retained per operator for the current server run.
  */
 public final class DebugService {
     public static final String PICKED = "debug.yutong_flag.picked";
     public static final String CLEARED = "debug.yutong_flag.cleared";
     public static final String PREVIEW_BATCH = "debug.yutong_flag.preview_batch";
-    public static final String PREVIEW_CLONE = "debug.yutong_flag.preview_clone";
     public static final String BATCH_DONE = "debug.yutong_flag.batch_done";
     public static final String CLONED = "debug.yutong_flag.cloned";
     public static final String UNDONE = "debug.yutong_flag.undone";
@@ -75,17 +75,6 @@ public final class DebugService {
     private DebugService() { }
 
     public enum Site { READY, OCCUPIED, UNLOADED }
-    public record CloneRequest(BlockPos origin, Direction step, int count) {
-        public CloneRequest {
-            origin = origin.immutable();
-            if (step == null || !step.getAxis().isHorizontal() || !FlagBatchRules.validLineLength(count)) {
-                throw new IllegalArgumentException("clone line");
-            }
-        }
-    }
-    public record CloneCandidate(BlockPos pos, Site status) {
-        public CloneCandidate { pos = pos.immutable(); }
-    }
     private record TargetKey(UUID id, ResourceKey<Level> dimension, BlockPos pos) {
         private TargetKey { pos = pos.immutable(); }
     }
@@ -93,24 +82,17 @@ public final class DebugService {
     private record CreatedClone(ResourceKey<Level> dimension, BlockPos pos, UUID id) { }
 
     private static final class Pending {
-        final String token, kind;
+        final String token;
         final long expiresAt;
         final FlagBatchOperation operation;
         final List<TargetKey> targets;
-        final CloneRequest clone;
-        final FlagTemplate cloneTemplate;
-        final String cloneSource;
-        final List<CloneCandidate> clonePlan;
         final ResourceKey<Level> dimension;
         final int applicable;
         final int skipped;
-        Pending(String token, String kind, long expiresAt, FlagBatchOperation operation, List<TargetKey> targets,
-                CloneRequest clone, FlagTemplate cloneTemplate, String cloneSource, List<CloneCandidate> clonePlan,
+        Pending(String token, long expiresAt, FlagBatchOperation operation, List<TargetKey> targets,
                 ResourceKey<Level> dimension, int applicable, int skipped) {
-            this.token = token; this.kind = kind; this.expiresAt = expiresAt; this.operation = operation;
-            this.targets = targets == null ? List.of() : List.copyOf(targets); this.clone = clone;
-            this.cloneTemplate = cloneTemplate; this.cloneSource = cloneSource == null ? "" : cloneSource;
-            this.clonePlan = clonePlan == null ? List.of() : List.copyOf(clonePlan);
+            this.token = token; this.expiresAt = expiresAt; this.operation = operation;
+            this.targets = targets == null ? List.of() : List.copyOf(targets);
             this.dimension = dimension; this.applicable = applicable; this.skipped = skipped;
         }
     }
@@ -124,7 +106,6 @@ public final class DebugService {
         int radius = FlagBatchRules.DEFAULT_RADIUS;
         FlagTemplate template;
         String sourceName = "";
-        int lineLength = 5;
         Pending pending;
         Undo undo;
         String noticeKey = "";
@@ -156,12 +137,10 @@ public final class DebugService {
         Session s = session(player);
         Pending p = s.pending;
         boolean live = p != null && player.serverLevel().getGameTime() <= p.expiresAt;
-        int line = p != null && "clone".equals(p.kind) ? p.clone.count() : s.lineLength;
         int pendingCount = live ? p.applicable : 0;
         int pendingSkipped = live ? p.skipped : 0;
-        return new WrenchState(s.radius, s.template, s.sourceName, live ? p.token : "", live ? p.kind : "",
-                pendingCount, pendingSkipped,
-                line, s.undo == null ? 0 : 1, s.noticeKey, s.noticeArg, s.noticeCount, s.noticeSkipped, s.lastCount);
+        return new WrenchState(s.radius, s.template, s.sourceName, live ? p.token : "", pendingCount, pendingSkipped,
+                s.undo == null ? 0 : 1, s.noticeKey, s.noticeArg, s.noticeCount, s.noticeSkipped, s.lastCount);
     }
 
     public static Component feedback(ServerPlayer player) {
@@ -183,7 +162,7 @@ public final class DebugService {
                 : Component.translatable("debug.yutong_flag.source", s.sourceName()));
         String pending = s.pendingToken().isEmpty() ? Component.translatable("debug.yutong_flag.no_pending").getString()
                 : Component.translatable("debug.yutong_flag.pending", s.pendingToken(), s.pendingCount(), s.pendingSkipped()).getString();
-        player.sendSystemMessage(Component.translatable("debug.yutong_flag.scope", s.radius(), s.lineLength(), pending));
+        player.sendSystemMessage(Component.translatable("debug.yutong_flag.scope", s.radius(), pending));
         player.sendSystemMessage(Component.translatable("debug.yutong_flag.undo_available", s.undoCount()));
     }
 
@@ -268,6 +247,41 @@ public final class DebugService {
     public static boolean previewBatch(ServerPlayer player, int radius, FlagBatchOperation operation) {
         Session s = session(player);
         if (!gate(player, s, "preview")) { sendState(player); return false; }
+        return stageBatch(player, s, radius, operation);
+    }
+
+    /**
+     * Resolve a batch replacement from either a stored hash ID or an administrator-supplied
+     * PNG filename. The source is imported and normalized before preview, so confirmation
+     * always carries the canonical content-addressed ID.
+     */
+    public static boolean previewImage(ServerPlayer player, int radius, String requested) {
+        Session s = session(player);
+        if (!gate(player, s, "preview")) { sendState(player); return false; }
+        String input = requested == null ? "" : requested.trim();
+        String imageId = "";
+        if (!input.isEmpty()) {
+            if (ServerImageLibrary.exists(input)) {
+                imageId = input;
+            } else {
+                RequestResult[] reason = {RequestResult.OK};
+                imageId = ServerImageLibrary.importLocal(input, reason);
+                if (imageId == null) {
+                    RequestResult why = reason[0];
+                    if (why == null || why == RequestResult.OK || why == RequestResult.INVALID_PARAMS) {
+                        why = RequestResult.IMAGE_INVALID;
+                    }
+                    fail(s, why);
+                    sendState(player);
+                    return false;
+                }
+                ImageTransferManager.broadcastGallery(player.server);
+            }
+        }
+        return stageBatch(player, s, radius, FlagBatchOperation.image(imageId));
+    }
+
+    private static boolean stageBatch(ServerPlayer player, Session s, int radius, FlagBatchOperation operation) {
         if (!FlagBatchRules.validRadius(radius) || operation == null) { fail(s, RequestResult.INVALID_PARAMS); sendState(player); return false; }
         RequestResult valid = validateOperation(operation);
         if (valid != RequestResult.OK) { fail(s, valid); sendState(player); return false; }
@@ -290,8 +304,7 @@ public final class DebugService {
         }
         String token = UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
         long expires = player.serverLevel().getGameTime() + PREVIEW_LIFETIME_TICKS;
-        s.pending = new Pending(token, "batch", expires, operation, keys, null, null, "", List.of(),
-                player.serverLevel().dimension(), applicable, skipped);
+        s.pending = new Pending(token, expires, operation, keys, player.serverLevel().dimension(), applicable, skipped);
         notice(s, PREVIEW_BATCH, "", applicable, skipped);
         sendState(player);
         return true;
@@ -317,50 +330,6 @@ public final class DebugService {
         sendState(player);
     }
 
-    public static List<CloneCandidate> clonePlan(ServerLevel level, CloneRequest request) {
-        List<CloneCandidate> result = new ArrayList<>();
-        for (BlockPos pos : linePositions(request.origin(), request.step(), request.count())) {
-            result.add(new CloneCandidate(pos, cloneSite(level, pos)));
-        }
-        return List.copyOf(result);
-    }
-
-    public static boolean previewClone(ServerPlayer player, CloneRequest request) {
-        Session s = session(player);
-        if (!gate(player, s, "clone preview")) { sendState(player); return false; }
-        if (s.template == null) { notice(s, NO_TEMPLATE, "", 0, 0); sendState(player); return false; }
-        if (request == null) { fail(s, RequestResult.INVALID_PARAMS); sendState(player); return false; }
-        ServerLevel level = player.serverLevel();
-        List<CloneCandidate> plan = clonePlan(level, request);
-        int ready = 0;
-        for (CloneCandidate candidate : plan) { if (candidate.status() == Site.READY) { ready++; } }
-        if (ready == 0) {
-            s.pending = null;
-            notice(s, NO_TARGETS, "", 0, plan.size());
-            sendState(player);
-            return false;
-        }
-        String token = UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
-        long expires = level.getGameTime() + PREVIEW_LIFETIME_TICKS;
-        s.lineLength = request.count();
-        s.pending = new Pending(token, "clone", expires, null, null, request, s.template, s.sourceName, plan,
-                level.dimension(), ready, plan.size() - ready);
-        notice(s, PREVIEW_CLONE, "", ready, plan.size() - ready);
-        sendState(player);
-        return true;
-    }
-
-    /** GUI helper: a preview line starts at the block under the crosshair. */
-    public static boolean previewCloneAhead(ServerPlayer player, Direction direction, int count) {
-        BlockHitResult hit = rayTarget(player);
-        if (hit == null) { Session s = session(player); fail(s, RequestResult.INVALID_PARAMS); sendState(player); return false; }
-        try {
-            return previewClone(player, new CloneRequest(hit.getBlockPos(), direction, count));
-        } catch (IllegalArgumentException exception) {
-            Session s = session(player); fail(s, RequestResult.INVALID_PARAMS); sendState(player); return false;
-        }
-    }
-
     /** Confirm whichever preview is still valid and unchanged. Never trusts a client-sent count or template. */
     public static boolean confirm(ServerPlayer player, String token) {
         Session s = session(player);
@@ -376,35 +345,7 @@ public final class DebugService {
         if (!level.dimension().equals(p.dimension)) {
             s.pending = null; notice(s, STALE, "", 0, 0); sendState(player); return false;
         }
-        if ("clone".equals(p.kind)) { return confirmClone(player, s, p); }
-        if ("batch".equals(p.kind)) { return confirmBatch(player, s, p); }
-        notice(s, TOKEN_INVALID, "", 0, 0); sendState(player); return false;
-    }
-
-    private static boolean confirmClone(ServerPlayer player, Session s, Pending p) {
-        ServerLevel level = player.serverLevel();
-        List<CloneCandidate> fresh = clonePlan(level, p.clone);
-        if (!fresh.equals(p.clonePlan)) {
-            s.pending = null; notice(s, STALE, "", 0, 0); sendState(player); return false;
-        }
-        int ready = 0;
-        for (CloneCandidate candidate : fresh) { if (candidate.status() == Site.READY) { ready++; } }
-        if (ready == 0) {
-            s.pending = null; notice(s, NO_TARGETS, "", 0, fresh.size()); sendState(player); return false;
-        }
-        List<CreatedClone> created = new ArrayList<>();
-        for (CloneCandidate candidate : fresh) {
-            if (candidate.status() != Site.READY) { continue; }
-            CreatedClone one = createClone(level, candidate.pos(), p.cloneTemplate);
-            if (one != null) { created.add(one); }
-        }
-        s.pending = null;
-        if (created.isEmpty()) { notice(s, NO_TARGETS, "", 0, fresh.size()); sendState(player); return false; }
-        s.undo = new CloneUndo(List.copyOf(created));
-        s.lastCount = created.size();
-        notice(s, CLONED, p.cloneSource, created.size(), fresh.size() - created.size());
-        sendState(player);
-        return true;
+        return confirmBatch(player, s, p);
     }
 
     private static boolean confirmBatch(ServerPlayer player, Session s, Pending p) {
@@ -504,7 +445,7 @@ public final class DebugService {
             case "stop" -> previewBatch(player, s.radius, FlagBatchOperation.stop());
             case "reset" -> previewBatch(player, s.radius, FlagBatchOperation.reset());
             case "wave" -> previewBatch(player, s.radius, FlagBatchOperation.wave(parseFloat(value)));
-            case "image" -> previewBatch(player, s.radius, FlagBatchOperation.image("clear".equalsIgnoreCase(value) ? "" : value));
+            case "image" -> previewImage(player, s.radius, value);
             case "template" -> {
                 if (s.template == null) { notice(s, NO_TEMPLATE, "", 0, 0); sendState(player); }
                 else { previewBatch(player, s.radius, FlagBatchOperation.template(s.template)); }
@@ -528,12 +469,6 @@ public final class DebugService {
             case "confirm" -> confirm(player, value);
             case "undo" -> undo(player);
             case "open" -> openWrench(player);
-            case "clone" -> {
-                Direction direction = Direction.byName(value);
-                if (direction == null || !direction.getAxis().isHorizontal()) {
-                    notice(s, INVALID_ACTION, "", 0, 0); sendState(player);
-                } else { previewCloneAhead(player, direction, s.lineLength); }
-            }
             case "state" -> sendState(player);
             case "clear" -> {
                 if (!gate(player, s, "clear")) { sendState(player); return; }
@@ -719,16 +654,6 @@ public final class DebugService {
         double dy = y - (pos.getY() + 0.5D);
         double dz = z - (pos.getZ() + 0.5D);
         return dx * dx + dy * dy + dz * dz;
-    }
-
-    /** A clone line grows horizontally from its origin and never wraps or overflows. */
-    private static List<BlockPos> linePositions(BlockPos origin, Direction step, int count) {
-        if (origin == null || step == null || !step.getAxis().isHorizontal() || !FlagBatchRules.validLineLength(count)) {
-            throw new IllegalArgumentException("invalid clone line");
-        }
-        List<BlockPos> result = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) { result.add(origin.relative(step, i)); }
-        return List.copyOf(result);
     }
 
     private static final class UndoList {

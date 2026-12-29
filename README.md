@@ -16,7 +16,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 - **两套控制入口**：核心控制台与可绑定的远程控制盘共享权威状态，已提交的更改实时同步；未提交的输入保留为各自草稿。
 - **平滑升降和红石自动化**：旗面按距离和时间匀速移动，可为上升沿、下降沿分别设定向上、向下或停止。
 - **本地选图更顺手**：在 Windows / macOS 通过原生文件对话框一次选择多张 PNG；本地会话图库与服务端图库分开。
-- **调试扳手与批量操作（仅 OP）**：创造页签新增“调试扳手”（`flag_wrench`），可复制旗帜或保留单面新旗，并通过纯指令 `/flagbatch` 在玩家周围默认 64 格内预览、确认、撤销批量操作。包含统一换图、显隐、升降、停止、复位、应用姿态/动画/红石、套用来源旗的非身份属性，以及按方向批量复制。
+- **调试扳手与批量操作（仅 OP）**：创造页签新增“调试扳手”（`flag_wrench`），右键核心取源、潜行右键地面粘贴一面独立新旗；不提供方向复制或连线长度。纯指令 `/flagbatch` 仍可在玩家周围默认 64 格内预览、确认、撤销统一换图、显隐、升降、停止、复位、应用姿态/动画/红石或来源旗的非身份属性。
 
 ## 版本要求
 
@@ -27,7 +27,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 | Java | **17** |
 | 安装位置 | 客户端与服务端都要安装同一版本 |
 
-当前版本：`1.0.1-alpha-r34`，模组 ID `yutong_flag`，网络协议 `16`。本版在 r33 的默认隐藏、显隐控制和交互修复之上，加入面向 OP 的开发调试工具：独立的调试扳手、旗帜模板与单面/连线复制，以及纯指令 `/flagbatch` 的范围批处理。批处理先预览、后确认，成功后可撤销该玩家最近一次操作；范围与撤销记录只在当前登录会话和服务端本次运行期间保留，不写入世界。r33 的旗布逐帧等速采样、原版实体追踪、单旗去重、19 项配置及底座红石输入保留；不包含自定义远距旗面绘制、距离/LOD 或性能探针。**客户端与服务端必须同时使用 r34**：协议 `16` 新增调试状态包并扩展请求包，旧客户端不能连接 r34 服务端，协议 `15` 的 r33 客户端须同步升级。升级前请备份世界和 `config/yutong_flag/`；已有旗帜无需重建，旧旗仍未显示时请在控制台点“显示旗帜”。
+当前版本：`1.0.1-alpha-r35`，模组 ID `yutong_flag`，网络协议 `17`。本版在 r34 的调试扳手和范围批处理基础上简化复制入口，并修复批量换图：扳手只保留右键核心取源、潜行右键单击面旁的**单次粘贴**，移除北/东/南/西方向预览按钮、线长设置及相关指令，不再生成成排新旗。扳手面板和纯指令的批量换图现在既可填已有图库 ID，也可填放入 `config/yutong_flag/gallery/` 的 PNG 文件名（`kaz_01` 或 `kaz_01.png`）；源图验证并规范化入库后，立即用于本次批处理预览，不会越过预览与确认直接改旗。批处理仍先预览、后确认、可撤销最近一次，范围与撤销记录只在内存中；r33 的显隐、r32 的逐帧等速采样、原版实体追踪、单旗去重、19 项配置及底座红石输入均保留，不包含远距通道、LOD、探针或额外配置项。**客户端与服务端必须同时使用 r35**：协议 `17` 调整调试状态与动作布局，不能与 r34（`16`）或更早版本混用。升级前请备份世界和 `config/yutong_flag/`；已有旗帜无需重建。
 
 ## 安装与构建
 
@@ -44,7 +44,7 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 ./gradlew build
 ```
 
-开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `1.0.1-alpha-r34` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
+开发细节、测试范围和逐版记录见 [DEVELOPMENT.md](DEVELOPMENT.md)。本 README 描述 `1.0.1-alpha-r35` 源码；如本地构建历史版本，请以对应版本标签的文档为准。
 
 ## 快速上手
 
@@ -95,9 +95,9 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 调试扳手（`flag_wrench`）是独立的创造物品，可从“雨桐的旗帜”页签取得；操作均由服务端按 `requiredPermissionLevel`（默认 2）再次校验，非 OP 不能执行。它不替代普通对话框，也不改变核心、装饰、红石、外观或协议的基本行为。
 
 - **取源与直接粘贴**：用扳手右键一个已加载的有效旗帜核心，会捕获它的模板。模板包含当前图片、变换（偏移、缩放、旋转、镜像、波幅）、水平朝向、显示状态、红石规则与已保存的升降输入；**不包含 UUID、名称、坐标、世界/维度、实体或正在执行的实时运动**。普通右键其它位置或空气打开调试扳手面板；**潜行 + 右键**把当前模板粘贴为点击位置旁的一面新旗。目标须为同一维度已加载的空气、可替换方块或水源，且没有占用绑定；水会被含水放置。新旗取得全新身份和自动名称，不复制旧目录，也不启动旧运动。若右键目标本身是有效核心，优先取源而不是粘贴。
-- **范围预览**：范围以当前 OP 玩家为中心、只统计**当前维度中已加载且在半径内**的旗帜，最多取最近 256 面；不会加载区块或跨维度。默认半径 64 格，可用 `/flagbatch radius <1..256>` 修改，仅影响自己。每个预览列出可执行与跳过数量，确认令牌约 2 分钟内有效；目标集合、范围、权限、输入或目标状态变化会使旧预览失效，需要重新预览。图片 ID 必须是服务端图库已有图片。GUI 的范围和连线数量也只在当前登录会话保留。
-- **确认与撤销**：GUI 中批处理按钮只生成预览，核对后点“确认执行”或在聊天栏输入 `/flagbatch confirm <令牌>` 才修改世界。成功后 `/flagbatch undo` 或面板“撤销最近一次”只撤销**该玩家最近一次**成功的批处理/复制，按记录恢复受影响目标的属性或运动状态，或移除最近一次连线复制新建的旗。撤销以内存保存，退出登录、服务端重启或下一次成功修改会覆盖它；不会回滚其他玩家之后的操作。面板的“清除源与预览”只清除自己会话中的模板与待确认预览。
-- **调试面板**：扳手面板提供批量显示、隐藏、停止、复位，套用源的全部非身份属性、仅姿态、动画（波幅/镜像/已保存运动输入，不覆盖位置姿态）或红石规则，循环波幅，输入图库 ID 批量换图/清图，以及沿北/东/南/西按当前连线数量预览复制。连线数量默认 5、可在 1～64 调整；逐位置判断，占用或未加载位置会跳过。`/flagbatch clone` 从准星指向的方块位置起按方向生成一条水平线；`/flagbatch cloneat` 用明确坐标指定起点。非 OP 无法使用这些入口。
+- **范围预览**：范围以当前 OP 玩家为中心、只统计**当前维度中已加载且在半径内**的旗帜，最多取最近 256 面；不会加载区块或跨维度。默认半径 64 格，可用 `/flagbatch radius <1..256>` 修改，仅影响自己。每个预览列出可执行与跳过数量，确认令牌约 2 分钟内有效；目标集合、范围、权限、输入或目标状态变化会使旧预览失效，需要重新预览。GUI 的半径只在当前登录会话保留；复制不再有连线数量。
+- **确认与撤销**：GUI 中批处理按钮只生成预览，核对后点“确认执行”或在聊天栏输入 `/flagbatch confirm <令牌>` 才修改世界。成功后 `/flagbatch undo` 或面板“撤销最近一次”只撤销**该玩家最近一次**成功的批处理或单次直接粘贴，按记录恢复受影响目标的属性或运动状态，或移除该次粘贴新建的旗。撤销以内存保存，退出登录、服务端重启或下一次成功修改会覆盖它；不会回滚其他玩家之后的操作。面板的“清除源与预览”只清除自己会话中的模板与待确认预览。
+- **调试面板**：扳手面板提供批量显示、隐藏、停止、复位，套用源的全部非身份属性、仅姿态、动画（波幅/镜像/已保存运动输入，不覆盖位置姿态）或红石规则，循环波幅，以及按图片输入框批量换图或清图。面板不包含方向复制或线长控件，输入框旁的“批量换图”按钮只生成预览。非 OP 无法使用这些入口。
 
 `/flagbatch` 全部需要 OP；在聊天栏输入 `/flagbatch` 可查看 Brigadier 补全。主要语法如下，所有会修改旗帜的命令都只先生成预览：
 
@@ -109,18 +109,18 @@ A Minecraft Forge mod for building, customizing, and automating flags.
 | `/flagbatch show` / `hide` | 范围内统一显示 / 隐藏 |
 | `/flagbatch stop` / `reset` | 范围内统一停在当前高度 / 复位到默认高度并停止 |
 | `/flagbatch move up\|down <距离> <时长>` | 范围内统一按同一距离和时长移动 |
-| `/flagbatch image <图片ID>` / `clearimage` | 统一换成图库已有图片 / 清除图片（不按模板套用） |
+| `/flagbatch image <文件名或图库ID>` / `clearimage` | 统一换成指定 PNG（按文件名导入或使用已有图库 ID）/ 清除图片（不按模板套用） |
 | `/flagbatch wave <幅度>` / `symmetry <none\|horizontal\|vertical\|both>` | 统一调整波幅 / 镜像 |
 | `/flagbatch facing <north\|east\|south\|west>` | 统一设置水平朝向 |
 | `/flagbatch template` | 对半径范围内所有目标套用源模板的全部非身份属性，含显隐、图片、变换、朝向、红石与已保存运动输入 |
 | `/flagbatch transform` | 只套用源的完整变换（含偏移、缩放、旋转、镜像与波幅），不改显隐、图片、朝向、红石或运动输入 |
 | `/flagbatch animation` | 只套用源的波幅、镜像与已保存升降输入，不改姿态、图片、显隐或红石，也不改变旗帜当前高度 |
 | `/flagbatch motion` / `redstone` | 只套用源的已保存运动输入 / 红石规则，不改当前显隐、外观与当前高度 |
-| `/flagbatch clone <north\|east\|south\|west> <1..64>` | 从准星指向位置起，按方向复制为一条新旗连线 |
-| `/flagbatch cloneat <x> <y> <z> <north\|east\|south\|west> <1..64>` | 从明确坐标起按方向复制为一条新旗连线 |
 | `/flagbatch confirm <令牌>` / `undo` | 确认自己最新且仍有效的预览 / 撤销自己最近一次成功的修改 |
 
-批量换图只有在非空图片应用成功时才把隐藏旗自动显示；`clearimage` 与其它纯属性/运动/复制动作不自动改变隐藏状态，`template` 则按源模板设置显示状态。批处理的普通修改不会重建核心、改名或改变系统 UUID；模板与原旗独立，原旗后续改变不会自动传播。
+**批量换图的填写方式**：扳手面板底部输入框与 `/flagbatch image` 使用同一解析规则。可填 64 位小写十六进制图库 ID，或把合法命名的 PNG 源文件放进 `config/yutong_flag/gallery/` 后只填文件名，例如 `kaz_01`、`kaz_01.png`（也可通过 `/flag gallery` 先入库）。面板输入框聚焦时按 Enter 等同点击“批量换图”。若输入不是当前规范图片 ID，服务端会按受控文件名导入、校验 PNG、规范化并入库，成功后拿新规范哈希生成批处理的待确认预览；不需要重启或重新登录。“清图”是独立按钮，清空输入框并不会清图。输入不存在的文件、目录路径或非法 PNG 会被拒绝并显示结果，不修改任何旗帜；图库已满也不会覆盖已有图片。`/flagbatch` 是纯指令入口，不依赖客户端打开面板。
+
+批量换图只有在非空图片应用成功时才把隐藏旗自动显示；`clearimage`、直接粘贴的复制和其它纯属性/运动动作不自动改变隐藏状态，`template` 则按源模板设置显示状态。批处理的普通修改不会重建核心、改名或改变系统 UUID；模板与原旗独立，原旗后续改变不会自动传播。
 
 ## 配置与图库位置
 
@@ -144,7 +144,7 @@ config/yutong_flag/
 - **随原版实体管线绘制**：旗面是普通追踪的 `FlagEntity`，其形状、透明裁切、柔波与阴影由实体渲染器在游戏调用它时绘制。r31 通过实体的 `OPTIONAL_BLOCK_POS` 同步数据发送绑定坐标，客户端用它识别该核心的唯一旗面；该显示绑定不再依赖仅在服务端保存的字段或 NBT。服务端实体追踪范围和客户端实体距离/视锥判断沿用 Minecraft/Forge 的原版逻辑，不重写投影或雾、不额外补画未追踪的旗面，也不会为远处旗帜强制加载区块。旗面仍保留随外观变化的保守视锥包围盒，避免大图或偏移旗面在视野边缘被错误剔除。
 - **移动的布面逐帧等速**：r32 在客户端观察到新的移动版本时，以当前高度为起点，依据服务端同步的起点、终点、总时长与单调时钟逐帧采样，直至到达、停止、复位或新计划到来。中途加入时会扣除已走的时间，只走剩余部分。运行中冻结或跳变的位置包不再驱动布面速度；服务端仍逐 tick 等距推进真实位置并最终负责落点，没有新增逐帧数据包。这个连续采样只作用于旗布显示，原版阴影仍按原版实体坐标绘制；外观变换、柔波与唯一所有者规则不变。
 - **隐藏不跳过模拟**：r33 的显示状态是实体同步数据的一部分，也是核心记录和状态快照字段。布面提交和原版实体阴影调度都检查它，因此隐藏后不会残留“影子的旗”；隐藏不删除绑定实体，也不停止服务端 tick、移动或红石。不同版本的状态快照布局已改变，旧客户端不能安全解码 r33 服务端包。
-- **调试与批处理只改变现有旗帜系统**：r34 不新增核心、实体、配置键、渲染器或远距能力。调试状态包仅携带取源模板、范围、待确认摘要和撤销计数；模板不含身份信息。连线复制仍使用普通旗帜核心及其原版追踪、渲染与持久化，范围之外的旗帜不受影响。
+- **调试与批处理只改变现有旗帜系统**：r35 不新增核心、实体、配置键、渲染器或远距能力。调试状态包仅携带取源模板、范围、待确认摘要和撤销计数；模板不含身份信息。保留的单次直接粘贴使用普通旗帜核心及其原版追踪、渲染与持久化，范围之外的旗帜不受影响；r35 已移除 r34 的四方向按钮与 `clone`/`cloneat` 纯指令。
 - **光影与其他模组**：本模组使用非透明 alpha 裁切类型并提供实体阴影；光影或其他渲染模组是否、如何绘制旗面与阴影取决于它们自己的兼容处理。本分支没有针对 Distant Horizons、Embeddium、Oculus 等模组的专用远距通道；其可见范围仍由原版实体追踪、客户端设置及这些模组的行为共同决定。
 - 每面旗的持久化状态属于核心方块实体；绑定的控制盘、图片、姿态、运动状态与红石规则都会随存档保存。区块未加载时不会强制加载或误删系统的持久化记录；核心加载时按现有记录恢复，缺失记录的旧核心会按新核心规则建立系统。拆掉核心是明确的结束操作，不能依赖装饰块保留旗面。升级或测试前请备份世界。
 - 当前构建与自动测试结果、各版本功能与实机验证边界以 [DEVELOPMENT.md](DEVELOPMENT.md) 为准。遇到问题前先备份世界与配置；模组按“现状”提供，不对数据丢失或与其他模组/光影的兼容性作保证。
@@ -177,7 +177,7 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 - **Two synchronized consoles**: the core console and a bindable remote control panel edit the same committed state. Unsubmitted edits remain local to each open console.
 - **Smooth movement and redstone automation**: move uniformly by distance and time; configure separate rising-edge and falling-edge actions.
 - **Safer image picking**: select multiple PNG files with native file dialogs on Windows and macOS. The local session gallery and the server gallery are separate.
-- **Debug wrench and batch operations (OP only)**: the creative tab adds a Debug Wrench (`flag_wrench`) for copying flags as one new flag, plus pure `/flagbatch` commands that preview, confirm, and undo bulk operations around the player, within a default 64-block radius. Operations include replacing artwork, visibility, movement, stopping, resetting, applying pose/animation/redstone, applying a source flag's non-identity properties, and directional line cloning.
+- **Debug wrench and batch operations (OP only)**: the creative tab adds a Debug Wrench (`flag_wrench`) for right-clicking a core to capture a template and sneak-right-clicking a surface to paste one independent new flag. There are no direction-copy buttons or line-length setting. Pure `/flagbatch` commands still preview, confirm, and undo bulk artwork replacement, visibility, movement, stopping, resetting, pose/animation/redstone application, and application of a source flag's non-identity properties around the player, within a default 64-block radius.
 
 ### Requirements and installation
 
@@ -188,9 +188,9 @@ Yutong's Flag is a Minecraft Forge mod for building, customizing, and automating
 | Java | **17** |
 | Installation | Install the **same version on both client and server** |
 
-Current version: `1.0.1-alpha-r34`, mod ID `yutong_flag`, network protocol `16`. This adds operator development tools on top of r33's hidden-by-default contract, visibility controls, and interaction fixes: a standalone Debug Wrench, reusable flag templates, single-site and line cloning, and pure `/flagbatch` commands for range operations. Bulk edits preview first and require confirmation; the latest successful change by that operator can be undone. Radius settings and undo history live only in memory for the current login and server run. r33's frame-continuous cloth sampling, vanilla entity tracking, single-owner deduplication, 19 configuration entries, and linked base redstone input remain intact. This branch does **not** include custom distant cloth rendering, distance limits/LOD, or performance probes. **Use r34 on both client and server**: protocol `16` adds a debug state packet and extends request packets, so r33 clients (protocol `15`) must be updated together. Back up your world and `config/yutong_flag/` before upgrading; existing flags do not need to be rebuilt, and any still hidden after upgrading can be shown from the console.
+Current version: `1.0.1-alpha-r35`, mod ID `yutong_flag`, network protocol `17`. This simplifies the Debug Wrench introduced in r34 and fixes batch artwork replacement. Copying is now only **right-click a core to capture, then sneak + right-click a surface to paste one new flag**; the north/east/south/west preview buttons, line-length setting, line-clone action and `clone`/`cloneat` commands are removed. Both the wrench panel and pure `/flagbatch image` now accept an existing gallery ID **or a PNG filename** placed in `config/yutong_flag/gallery/`, such as `kaz_01` or `kaz_01.png`. A source filename is validated, normalized and imported into the gallery server-side, then used to create the normal pending batch preview; importing never applies the image without confirmation. Batch edits still preview first and can undo that operator's latest successful mutation, with radius and undo history kept only in memory for the current login and server run. Visibility, r32's frame-continuous cloth sampling, vanilla entity tracking, single-owner deduplication, 19 configuration entries, and linked base redstone input remain intact. This branch does **not** include custom distant cloth rendering, distance limits/LOD, performance probes, or additional configuration keys. **Use r35 on both client and server**: protocol `17` changes the debug state and action layouts and cannot interoperate with r34 (`16`) or older releases. Back up your world and `config/yutong_flag/` before upgrading; existing flags do not need to be rebuilt.
 
-Place the mod JAR in the `mods/` directory on both sides and remove other `yutong-flag` versions. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `1.0.1-alpha-r34` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
+Place the mod JAR in the `mods/` directory on both sides and remove other `yutong-flag` versions. Dedicated servers must accept the Minecraft EULA. Binary artifacts are not committed to this repository. Build locally with JDK 17 using `./gradlew build` (macOS/Linux) or `.\gradlew.bat build` (Windows); the artifact is written to `build/libs/`. This README describes the `1.0.1-alpha-r35` source. See [DEVELOPMENT.md](DEVELOPMENT.md) for development records; when building a historical version, use documentation from that version's tag.
 
 ### Quick start
 
@@ -240,9 +240,9 @@ Right-click the **Flag Core itself** to open its console, or use a remote contro
 The Debug Wrench (`flag_wrench`) is a separate creative-tab item under “Yutong's Flag”. Every action is checked again on the server against `requiredPermissionLevel` (default 2); non-OP players cannot execute these tools. It does not replace the ordinary consoles or change the basic behavior of cores, decorations, redstone, appearance, or protocols.
 
 - **Capture and direct paste**: right-click a loaded, valid flag core with the wrench to capture its template. The template contains the current artwork, transform (offsets, scale, rotations, mirroring, and wave amplitude), horizontal facing, visibility, redstone rule, and saved movement inputs. It contains **no UUID, name, coordinates, world/dimension, entity, or in-progress live movement**. Right-clicking elsewhere or air opens the wrench panel. **Sneak + right-click** pastes the template as one new flag beside the clicked surface. The destination must be a loaded air, replaceable, or source-water block in the same dimension and must not already have a bound flag; water is handled by waterlogged placement. The clone receives a fresh identity and automatic name, does not copy the old directory binding, and does not start old movement. A valid core under the cursor is always captured, even while sneaking, rather than used as a paste surface.
-- **Range and previews**: the range is centered on the current operator and includes only **loaded flags in the current dimension within the radius**, choosing up to the nearest 256. No chunk is loaded and no other dimension is included. The default radius is 64 blocks; `/flagbatch radius <1..256>` changes only your own setting. Each preview reports how many targets would be changed or skipped. Its confirmation token is valid for about two minutes; a changed target set, scope, permission, input, or target state invalidates the old preview and requires another preview. Image IDs must already exist in the server gallery. Radius and clone line length are also session-only memory state.
-- **Confirm and undo**: wrench-panel batch buttons only create previews. Click “Confirm” or enter `/flagbatch confirm <token>` in chat to apply. `/flagbatch undo` or “Undo latest” reverts only **that player's most recent** successful batch or clone: it restores the affected mod properties item by item, or removes the flags created by the latest line clone. Undo history is in memory; logout, a server restart, or the next successful mutation replaces it. Undo does not roll back later changes by other players. “Clear source” clears only your own session template and pending preview.
-- **Wrench panel**: buttons preview bulk show, hide, stop, reset; applying all non-identity source properties, pose only, animation only (wave amplitude, mirroring, and saved movement inputs without overriding position or pose), or redstone only; cycling wave strength; applying a stored gallery image ID or clearing images; and cloning north, east, south, or west with the current line length. The default line length is 5 and accepts 1–64; each site is checked separately, skipping occupied or unloaded positions. `/flagbatch clone` starts a horizontal line at the block under the crosshair; `/flagbatch cloneat` takes explicit coordinates. All these entries are unavailable to non-OP players.
+- **Range and previews**: the range is centered on the current operator and includes only **loaded flags in the current dimension within the radius**, choosing up to the nearest 256. No chunk is loaded and no other dimension is included. The default radius is 64 blocks; `/flagbatch radius <1..256>` changes only your own setting. Each preview reports how many targets would be changed or skipped. Its confirmation token is valid for about two minutes; a changed target set, scope, permission, input, or target state invalidates the old preview and requires another preview. The radius is session-only memory state. There is no clone line length.
+- **Confirm and undo**: wrench-panel batch buttons only create previews. Click “Confirm” or enter `/flagbatch confirm <token>` in chat to apply. `/flagbatch undo` or “Undo latest” reverts only **that player's most recent** successful batch or direct paste: it restores the affected mod properties item by item, or removes the flag created by that one paste. Undo history is in memory; logout, a server restart, or the next successful mutation replaces it. Undo does not roll back later changes by other players. “Clear source” clears only your own session template and pending preview.
+- **Wrench panel**: buttons preview bulk show, hide, stop, reset; applying all non-identity source properties, pose only, animation only (wave amplitude, mirroring, and saved movement inputs without overriding position or pose), or redstone only; cycling wave strength; and replacing artwork from the image field or clearing images. The panel has no direction-copy or line-length controls; the batch artwork button only creates a preview. All these entries are unavailable to non-OP players.
 
 Every `/flagbatch` command requires OP; Brigadier completion in chat lists the arguments. Commands that edit flags only create a preview first:
 
@@ -254,18 +254,18 @@ Every `/flagbatch` command requires OP; Brigadier completion in chat lists the a
 | `/flagbatch show` / `hide` | Show / hide every target in range |
 | `/flagbatch stop` / `reset` | Stop at current height / reset to default height and stop |
 | `/flagbatch move up\|down <distance> <duration>` | Start the same up/down move on every target |
-| `/flagbatch image <imageId>` / `clearimage` | Replace artwork using an existing gallery image / clear images (not a template operation) |
+| `/flagbatch image <filename-or-gallery-ID>` / `clearimage` | Replace artwork with a named PNG (imported by filename) or an existing gallery ID / clear images (not a template operation) |
 | `/flagbatch wave <amplitude>` / `symmetry <none\|horizontal\|vertical\|both>` | Set wave strength / mirroring |
 | `/flagbatch facing <north\|east\|south\|west>` | Set horizontal facing |
 | `/flagbatch template` | Apply all non-identity properties of the captured template, including visibility, artwork, transform, facing, redstone, and saved movement inputs |
 | `/flagbatch transform` | Apply only the source's full transform (offsets, scale, rotations, mirroring, and amplitude), without changing visibility, artwork, facing, redstone, or movement inputs |
 | `/flagbatch animation` | Apply only the source's wave amplitude, mirroring, and saved movement inputs; do not change pose, artwork, visibility, redstone, or current height |
 | `/flagbatch motion` / `redstone` | Apply only the source's saved movement inputs / redstone rule, without changing visibility, appearance, or current height |
-| `/flagbatch clone <north\|east\|south\|west> <1..64>` | Clone a line starting at the crosshair block in the given direction |
-| `/flagbatch cloneat <x> <y> <z> <north\|east\|south\|west> <1..64>` | Clone a line starting at explicit coordinates |
 | `/flagbatch confirm <token>` / `undo` | Confirm your latest still-valid preview / undo your latest successful mutation |
 
-Applying a non-empty gallery image through the batch image operation reveals a hidden target when the image succeeds. `clearimage`, other property-only operations, movement, and clones do not auto-reveal; `template` writes the source's visibility. Ordinary batch edits preserve every target's core, UUID, and name. A captured template is a snapshot independent of its source: later changes to the source are not propagated automatically.
+**How batch artwork input works.** The wrench field uses the same resolution rules as `/flagbatch image`. Enter a 64-character lowercase hexadecimal gallery ID, or put a valid source PNG in `config/yutong_flag/gallery/` and enter only its filename, for example `kaz_01` or `kaz_01.png` (it may also have been imported earlier with `/flag gallery`). Pressing Enter while the field is focused submits the artwork preview, just like clicking the batch artwork button. When the input is not an existing canonical ID, the server imports that controlled filename, validates and normalizes the PNG, stores it in the gallery, and then builds the pending preview with the new canonical hash. No restart or relogin is needed. Clicking “Clear” is the separate clear action; emptying the text field does not clear flag artwork. Missing files, paths, and invalid PNGs are rejected without changing any flag, and a full gallery does not overwrite existing entries. `/flagbatch` remains a pure-command path and does not require the client panel to be open.
+
+Applying a non-empty image through the batch image operation reveals a hidden target when the image succeeds. `clearimage`, direct-paste copies, other property-only operations, and movement do not auto-reveal; `template` writes the source's visibility. Ordinary batch edits preserve every target's core, UUID, and name. A captured template is a snapshot independent of its source: later changes to the source are not propagated automatically.
 
 ### Rendering, configuration, galleries, and compatibility
 
@@ -275,7 +275,7 @@ Applying a non-empty gallery image through the batch image operation reveals a h
 
 **Hidden does not mean stopped.** r33 carries visibility in synchronized entity data, the persisted core record, and state snapshots. Both cloth submission and vanilla entity-shadow dispatch check it, so hiding leaves no residual flag-shaped shadow. Hiding does not remove the bound entity or stop server ticks, movement, or redstone. The snapshot layout changed; older clients cannot safely decode packets from an r33 server.
 
-**Debug tools mutate existing flag systems only.** r34 adds no core, entity, configuration key, renderer, or distant feature. Its debug state packet carries only the captured template, radius, pending summary, and undo count; templates contain no identity data. Line clones use ordinary flag cores with vanilla tracking, rendering, and persistence; flags outside the selected range are untouched.
+**Debug tools mutate existing flag systems only.** r35 adds no core, entity, configuration key, renderer, or distant feature. Its debug state packet carries only the captured template, radius, pending summary, and undo count; templates contain no identity data. The retained direct paste uses an ordinary flag core with vanilla tracking, rendering, and persistence; flags outside the selected range are untouched. Direction-copy buttons and the `clone`/`cloneat` commands from r34 have been removed.
 
 Files live under `config/yutong_flag/`; the server configuration is authoritative. In r17 the 19 generated Forge configuration comments are Chinese; automatically generated `#Range` labels remain English. This branch adds no render-distance, distant-render switch, LOD, or performance-probe options. To regenerate comments, back up custom values, delete the old `config.toml`, let Forge regenerate it, then restore your values. `gallery/` holds optional administrator-provided `<source>.png` files and normalized `<sha256>.png` server cache files. An OP player imports a source in-game with `/flag gallery <source> [name]`; a dedicated server console cannot perform this local import. The source is retained while a normalized copy is separately stored, so seeing both files is expected. The local client gallery never copies into this directory. Default server cache capacity is 256 images; clearing flags or removing local entries never deletes server files.
 

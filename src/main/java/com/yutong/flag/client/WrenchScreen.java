@@ -9,12 +9,13 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import org.lwjgl.glfw.GLFW;
 
 /** Operator debug console. It only sends action tokens; the server owns templates, previews and undo. */
 @OnlyIn(Dist.CLIENT)
 public final class WrenchScreen extends Screen {
     private static final int PANEL_W = 432;
-    private static final int PANEL_H = 318;
+    private static final int PANEL_H = 290;
     private static final float[] WAVES = {0.0F, 0.5F, 1.0F, 1.5F, 2.0F};
     private WrenchState state;
     private EditBox imageBox;
@@ -53,28 +54,37 @@ public final class WrenchScreen extends Screen {
         this.addButton(start + (cell + gap), y + 90, cell, 20, "debug.yutong_flag.transform", "transform");
         this.addButton(start + 2 * (cell + gap), y + 90, cell, 20, "debug.yutong_flag.animation", "animation");
         this.waveButton = this.addButton(start + 3 * (cell + gap), y + 90, cell, 20, "debug.yutong_flag.wave", "wave");
-        this.addButton(start, y + 114, cell, 20, "debug.yutong_flag.clone.north", "clone:north");
-        this.addButton(start + (cell + gap), y + 114, cell, 20, "debug.yutong_flag.clone.east", "clone:east");
-        this.addButton(start + 2 * (cell + gap), y + 114, cell, 20, "debug.yutong_flag.clone.south", "clone:south");
-        this.addButton(start + 3 * (cell + gap), y + 114, cell, 20, "debug.yutong_flag.clone.west", "clone:west");
 
-        this.imageBox = new EditBox(this.font, start, y + 146, 266, 20, Component.translatable("debug.yutong_flag.image_hint"));
+        this.imageBox = new EditBox(this.font, start, y + 114, 266, 20, Component.translatable("debug.yutong_flag.image_hint"));
         this.imageBox.setMaxLength(128);
         this.imageBox.setValue(this.imageText);
         this.imageBox.setResponder(value -> this.imageText = value);
         this.addRenderableWidget(this.imageBox);
-        this.addButton(start + 270, y + 146, 42, 20, "debug.yutong_flag.clear_image", "image:");
-        Button apply = Button.builder(Component.translatable("debug.yutong_flag.apply_image"), button -> {
-            String id = this.imageBox == null ? "" : this.imageBox.getValue().trim();
-            if (!id.isEmpty()) { ModNetwork.sendWrenchAction("image:" + id); }
-        }).bounds(start + 316, y + 146, 88, 20).build();
+        this.addButton(start + 270, y + 114, 42, 20, "debug.yutong_flag.clear_image", "image:");
+        Button apply = Button.builder(Component.translatable("debug.yutong_flag.apply_image"), button -> this.submitImage())
+                .bounds(start + 316, y + 114, 88, 20).build();
         this.addRenderableWidget(apply);
 
-        this.confirmButton = this.addButton(start, y + 178, cell, 20, "debug.yutong_flag.confirm", "confirm");
-        this.undoButton = this.addButton(start + (cell + gap), y + 178, cell, 20, "debug.yutong_flag.undo", "undo");
-        this.clearButton = this.addButton(start + 2 * (cell + gap), y + 178, cell, 20, "debug.yutong_flag.clear_source", "clear");
-        this.addButton(start + 3 * (cell + gap), y + 178, cell, 20, "gui.yutong_flag.close", null);
+        this.confirmButton = this.addButton(start, y + 146, cell, 20, "debug.yutong_flag.confirm", "confirm");
+        this.undoButton = this.addButton(start + (cell + gap), y + 146, cell, 20, "debug.yutong_flag.undo", "undo");
+        this.clearButton = this.addButton(start + 2 * (cell + gap), y + 146, cell, 20, "debug.yutong_flag.clear_source", "clear");
+        this.addButton(start + 3 * (cell + gap), y + 146, cell, 20, "gui.yutong_flag.close", null);
         this.updateControls();
+    }
+
+    private void submitImage() {
+        String id = this.imageBox == null ? "" : this.imageBox.getValue().trim();
+        if (!id.isEmpty()) { ModNetwork.sendWrenchAction("image:" + id); }
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)
+                && this.imageBox != null && this.imageBox.isFocused()) {
+            this.submitImage();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     private Button addButton(int x, int y, int width, int height, String key, String action) {
@@ -134,14 +144,15 @@ public final class WrenchScreen extends Screen {
         this.text(graphics, tr("debug.yutong_flag.source", this.state.sourceName().isEmpty() ? "-" : this.state.sourceName()), left, y + 29, 0xFFB8E6FF, max);
         String pending = this.state.pendingToken().isEmpty() ? tr("debug.yutong_flag.no_pending")
                 : tr("debug.yutong_flag.pending", this.state.pendingToken(), this.state.pendingCount(), this.state.pendingSkipped());
-        this.text(graphics, tr("debug.yutong_flag.scope", this.state.radius(), this.state.lineLength(), pending), left, y + 43, 0xFFFFFFFF, max);
+        this.text(graphics, tr("debug.yutong_flag.scope", this.state.radius(), pending), left, y + 43, 0xFFFFFFFF, max);
         int color = this.state.noticeKey().isEmpty() ? 0xFFCCCCCC : 0xFF9FE7A8;
-        this.text(graphics, feedback(this.state), left, y + 208, color, max);
-        this.text(graphics, tr("debug.yutong_flag.undo_available", this.state.undoCount()), left, y + 224, 0xFFCCCCCC, max);
-        this.text(graphics, tr("debug.yutong_flag.tip.preview"), left, y + 244, 0xFFB0B7C3, max);
-        this.text(graphics, tr("debug.yutong_flag.tip.paste"), left, y + 258, 0xFFB0B7C3, max);
-        this.text(graphics, tr("debug.yutong_flag.tip.command"), left, y + 272, 0xFFB0B7C3, max);
-        this.text(graphics, tr("debug.yutong_flag.tip.wave"), left, y + 286, 0xFFB0B7C3, max);
+        this.text(graphics, feedback(this.state), left, y + 172, color, max);
+        this.text(graphics, tr("debug.yutong_flag.undo_available", this.state.undoCount()), left, y + 188, 0xFFCCCCCC, max);
+        this.text(graphics, tr("debug.yutong_flag.tip.preview"), left, y + 206, 0xFFB0B7C3, max);
+        this.text(graphics, tr("debug.yutong_flag.tip.copy_source"), left, y + 220, 0xFFB0B7C3, max);
+        this.text(graphics, tr("debug.yutong_flag.tip.copy_paste"), left, y + 234, 0xFFB0B7C3, max);
+        this.text(graphics, tr("debug.yutong_flag.tip.command"), left, y + 248, 0xFFB0B7C3, max);
+        this.text(graphics, tr("debug.yutong_flag.tip.image"), left, y + 262, 0xFFB0B7C3, max);
     }
 
     private static String tr(String key, Object... args) {

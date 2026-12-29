@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -103,10 +104,27 @@ class FlagDebugContractTest {
     void serverDebugEntryPointsExistInTheCompiledService() throws IOException {
         ClassShape service = shape("com/yutong/flag/debug/DebugService");
         assertTrue(service.method("previewBatch", "(Lnet/minecraft/server/level/ServerPlayer;ILcom/yutong/flag/logic/FlagBatchOperation;)Z"));
-        assertTrue(service.method("previewClone", "(Lnet/minecraft/server/level/ServerPlayer;Lcom/yutong/flag/debug/DebugService$CloneRequest;)Z"));
+        assertTrue(service.method("previewImage", "(Lnet/minecraft/server/level/ServerPlayer;ILjava/lang/String;)Z"));
+        assertTrue(service.strings().contains("importLocal"),
+                "batch image replacement must resolve PNG filenames through the server library importer");
+        assertTrue(service.strings().contains("broadcastGallery"),
+                "a newly imported source image must be published to gallery viewers");
         assertTrue(service.method("confirm", "(Lnet/minecraft/server/level/ServerPlayer;Ljava/lang/String;)Z"));
         assertTrue(service.method("undo", "(Lnet/minecraft/server/level/ServerPlayer;)Z"));
         assertTrue(service.method("gate", "(Lnet/minecraft/server/level/ServerPlayer;Lcom/yutong/flag/debug/DebugService$Session;Ljava/lang/String;)Z"),
-                "batch, clone, confirm and undo must pass through the shared operator/rate gate");
+                "batch preview, direct paste, confirm and undo must pass through the shared operator/rate gate");
+        assertFalse(service.methods().containsKey("previewClone"), "directional copy preview must be removed");
+        assertFalse(service.methods().containsKey("previewCloneAhead"), "directional copy preview must be removed");
+    }
+
+    @Test
+    void wrenchScreenHasNoDirectionalCloneControlsAndCanSubmitImageInput() throws IOException {
+        ClassShape screen = shape("com/yutong/flag/client/WrenchScreen");
+        assertTrue(screen.strings().stream().noneMatch(value -> value.startsWith("clone:")),
+                "the wrench panel must not send directional copy actions");
+        assertFalse(screen.strings().contains("debug.yutong_flag.clone.north"));
+        assertFalse(screen.strings().contains("lineLength"));
+        assertTrue(screen.strings().contains("debug.yutong_flag.image_hint"));
+        assertTrue(screen.methods().containsKey("keyPressed"));
     }
 }

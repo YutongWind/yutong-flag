@@ -13,11 +13,7 @@ import com.yutong.flag.logic.FlagFacing;
 import com.yutong.flag.logic.FlagSymmetry;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
-
-import java.util.Locale;
 
 /** Operator-only command surface; every edit is previewed and confirmed through DebugService. */
 public final class FlagBatchCommand {
@@ -46,7 +42,7 @@ public final class FlagBatchCommand {
                         .executes(c -> preview(c, FlagBatchOperation.image(""))))
                 .then(Commands.literal("image")
                         .then(Commands.argument("imageId", StringArgumentType.word())
-                                .executes(c -> preview(c, FlagBatchOperation.image(StringArgumentType.getString(c, "imageId"))))))
+                                .executes(c -> previewImage(c, StringArgumentType.getString(c, "imageId")))))
                 .then(Commands.literal("wave")
                         .then(Commands.argument("amplitude", DoubleArgumentType.doubleArg())
                                 .executes(c -> preview(c, FlagBatchOperation.wave((float) DoubleArgumentType.getDouble(c, "amplitude"))))))
@@ -65,17 +61,6 @@ public final class FlagBatchCommand {
                                 .then(Commands.argument("distance", DoubleArgumentType.doubleArg())
                                         .then(Commands.argument("duration", DoubleArgumentType.doubleArg())
                                                 .executes(c -> move(c, false))))))
-                .then(Commands.literal("clone")
-                        .then(Commands.argument("direction", StringArgumentType.word())
-                                .then(Commands.argument("count", IntegerArgumentType.integer(1, FlagBatchRules.MAX_LINE_LENGTH))
-                                        .executes(FlagBatchCommand::cloneAhead))))
-                .then(Commands.literal("cloneat")
-                        .then(Commands.argument("x", IntegerArgumentType.integer())
-                                .then(Commands.argument("y", IntegerArgumentType.integer())
-                                        .then(Commands.argument("z", IntegerArgumentType.integer())
-                                                .then(Commands.argument("direction", StringArgumentType.word())
-                                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, FlagBatchRules.MAX_LINE_LENGTH))
-                                                                .executes(FlagBatchCommand::cloneAt)))))))
                 .then(Commands.literal("confirm")
                         .then(Commands.argument("token", StringArgumentType.word())
                                 .executes(c -> answer(c, DebugService.confirm(player(c), StringArgumentType.getString(c, "token"))))))
@@ -118,6 +103,12 @@ public final class FlagBatchCommand {
         return answer(context, DebugService.previewCaptured(player, kind));
     }
 
+    private static int previewImage(CommandContext<CommandSourceStack> context, String image) {
+        ServerPlayer player = player(context);
+        if (player == null) { return 0; }
+        return answer(context, DebugService.previewImage(player, DebugService.view(player).radius(), image));
+    }
+
     private static int symmetry(CommandContext<CommandSourceStack> context) {
         ServerPlayer player = player(context);
         if (player == null) { return 0; }
@@ -143,23 +134,4 @@ public final class FlagBatchCommand {
                 FlagBatchOperation.move(up, new com.yutong.flag.logic.FlagConsoleInputs(distance, duration, up))));
     }
 
-    private static int cloneAhead(CommandContext<CommandSourceStack> context) {
-        ServerPlayer player = player(context);
-        if (player == null) { return 0; }
-        Direction direction = Direction.byName(StringArgumentType.getString(context, "direction").toLowerCase(Locale.ROOT));
-        if (direction == null || !direction.getAxis().isHorizontal()) { DebugService.invalidAction(player); DebugService.tell(player); return 0; }
-        return answer(context, DebugService.previewCloneAhead(player, direction,
-                IntegerArgumentType.getInteger(context, "count")));
-    }
-
-    private static int cloneAt(CommandContext<CommandSourceStack> context) {
-        ServerPlayer player = player(context);
-        if (player == null) { return 0; }
-        Direction direction = Direction.byName(StringArgumentType.getString(context, "direction").toLowerCase(Locale.ROOT));
-        if (direction == null || !direction.getAxis().isHorizontal()) { DebugService.invalidAction(player); DebugService.tell(player); return 0; }
-        BlockPos origin = new BlockPos(IntegerArgumentType.getInteger(context, "x"),
-                IntegerArgumentType.getInteger(context, "y"), IntegerArgumentType.getInteger(context, "z"));
-        int count = IntegerArgumentType.getInteger(context, "count");
-        return answer(context, DebugService.previewClone(player, new DebugService.CloneRequest(origin, direction, count)));
-    }
 }

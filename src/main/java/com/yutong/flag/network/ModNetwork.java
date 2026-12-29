@@ -23,8 +23,8 @@ import java.util.function.Supplier;
 
 /** Single simple-channel registration and all C2S/S2C endpoints. */
 public final class ModNetwork {
-    // r34 adds operator debug templates, preview tokens, batch edits and a wrench state screen.
-    public static final String PROTOCOL = "16";
+    // r35 removes the directional line fields from the r34 wrench state.
+    public static final String PROTOCOL = "17";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(YutongFlag.MODID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
     private static int nextId;

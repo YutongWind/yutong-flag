@@ -34,9 +34,8 @@ public record WrenchStatePacket(WrenchState state, boolean open) {
         }
         buf.writeUtf(s.sourceName(), 128);
         buf.writeUtf(s.pendingToken(), 16);
-        buf.writeUtf(s.pendingKind(), 16);
         buf.writeVarInt(s.pendingCount()); buf.writeVarInt(s.pendingSkipped());
-        buf.writeVarInt(s.lineLength()); buf.writeVarInt(s.undoCount());
+        buf.writeVarInt(s.undoCount());
         buf.writeUtf(s.noticeKey(), 128); buf.writeUtf(s.noticeArg(), 128);
         buf.writeVarInt(s.noticeCount()); buf.writeVarInt(s.noticeSkipped()); buf.writeVarInt(s.lastCount());
         buf.writeBoolean(open);
@@ -56,8 +55,8 @@ public record WrenchStatePacket(WrenchState state, boolean open) {
             template = new FlagTemplate(image, f, facing, visible, rule, inputs);
         }
         WrenchState state = new WrenchState(radius, template, buf.readUtf(128), buf.readUtf(16),
-                buf.readUtf(16), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                buf.readUtf(128), buf.readUtf(128), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
+                buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readUtf(128), buf.readUtf(128),
+                buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
         return new WrenchStatePacket(state, buf.readBoolean());
     }
 
