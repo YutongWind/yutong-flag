@@ -6,6 +6,7 @@ import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.entity.FlagEntity;
 import com.yutong.flag.logic.FlagBatchOperation;
 import com.yutong.flag.logic.FlagBatchRules;
+import com.yutong.flag.logic.FlagBatchPrompt;
 import com.yutong.flag.logic.FlagDirectorySavedData;
 import com.yutong.flag.logic.FlagFacing;
 import com.yutong.flag.logic.FlagMotion;
@@ -24,6 +25,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -145,7 +149,29 @@ public final class DebugService {
 
     public static Component feedback(ServerPlayer player) {
         WrenchState s = view(player);
+        if (FlagBatchPrompt.isPreviewNotice(s.noticeKey())) {
+            Component prompt = Component.empty().append(Component.translatable(FlagBatchPrompt.PREVIEW_KEY,
+                    s.noticeArg(), s.noticeCount(), s.noticeSkipped()));
+            String command = FlagBatchPrompt.confirmCommand(s.pendingToken());
+            if (!command.isEmpty()) {
+                prompt = prompt.copy().append(confirmationCommand(command));
+            }
+            return prompt.copy().append(Component.translatable(FlagBatchPrompt.SUFFIX_KEY));
+        }
         return Component.translatable(s.noticeKey(), s.noticeArg(), s.noticeCount(), s.noticeSkipped(), s.pendingToken(), s.lastCount());
+    }
+
+    /**
+     * A chat click only suggests the command. It never confirms, consumes the
+     * token or applies a batch by itself; the player still presses Enter.
+     */
+    private static Component confirmationCommand(String command) {
+        Style style = Style.EMPTY
+                .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, command))
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                        Component.translatable(FlagBatchPrompt.CLICK_HINT_KEY)))
+                .withUnderlined(true);
+        return Component.literal(command).withStyle(style);
     }
 
     public static void sendState(ServerPlayer player) { sendState(player, false); }

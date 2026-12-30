@@ -149,4 +149,24 @@ class FlagDebugContractTest {
         assertTrue(wrench.strings().contains("debug.yutong_flag.pick_gallery"));
         assertTrue(wrench.methods().containsKey("rememberGallery"));
     }
+
+    @Test
+    void batchPreviewClickOnlySuggestsTheConfirmationCommand() throws IOException {
+        ClassShape service = shape("com/yutong/flag/debug/DebugService");
+        assertTrue(service.method("confirmationCommand", "(Ljava/lang/String;)Lnet/minecraft/network/chat/Component;"));
+        assertTrue(service.strings().contains("net/minecraft/network/chat/ClickEvent$Action"));
+        assertTrue(service.strings().contains("SUGGEST_COMMAND"),
+                "clicking the preview command must only fill the chat input");
+        assertFalse(service.strings().contains("RUN_COMMAND"),
+                "a preview click must never submit the confirmation command");
+        assertTrue(service.strings().contains("withClickEvent"));
+        assertTrue(service.strings().contains("withHoverEvent"));
+        assertTrue(service.strings().contains("debug.yutong_flag.preview_click_hint"),
+                "the clickable command must explain that Enter is still required");
+
+        ClassShape screen = shape("com/yutong/flag/client/WrenchScreen");
+        assertTrue(screen.strings().contains("com/yutong/flag/logic/FlagBatchPrompt"));
+        assertTrue(screen.strings().contains("debug.yutong_flag.preview_suffix"),
+                "the wrench console keeps showing the complete confirmation command as plain text");
+    }
 }

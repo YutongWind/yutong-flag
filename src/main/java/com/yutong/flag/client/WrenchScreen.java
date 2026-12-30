@@ -1,6 +1,7 @@
 package com.yutong.flag.client;
 
 import com.yutong.flag.logic.WrenchState;
+import com.yutong.flag.logic.FlagBatchPrompt;
 import com.yutong.flag.network.ModNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -251,6 +252,10 @@ public final class WrenchScreen extends Screen {
 
     private static String feedback(WrenchState state) {
         if (state.noticeKey().isEmpty()) { return ""; }
+        if (FlagBatchPrompt.isPreviewNotice(state.noticeKey())) {
+            return tr(FlagBatchPrompt.PREVIEW_KEY, state.noticeArg(), state.noticeCount(), state.noticeSkipped())
+                    + FlagBatchPrompt.confirmCommand(state.pendingToken()) + tr(FlagBatchPrompt.SUFFIX_KEY);
+        }
         return Component.translatable(state.noticeKey(), state.noticeArg(), state.noticeCount(),
                 state.noticeSkipped(), state.pendingToken(), state.lastCount()).getString();
     }
