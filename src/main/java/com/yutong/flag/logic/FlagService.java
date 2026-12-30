@@ -3,6 +3,7 @@ package com.yutong.flag.logic;
 import com.yutong.flag.block.SpecialFlagBlock;
 import com.yutong.flag.block.SpecialFlagBlockEntity;
 import com.yutong.flag.config.FlagConfig;
+import com.yutong.flag.config.FlagConfig;
 import com.yutong.flag.entity.FlagEntity;
 import com.yutong.flag.entity.FlagEntityFactory;
 import com.yutong.flag.item.FlagControlPanelItem;
@@ -91,6 +92,7 @@ public final class FlagService {
         FlagDirectorySavedData.Entry entry = dir.create(level.dimension(), pos);
         FlagRecord record = new FlagRecord(entry.id(), entry.name(), level.dimension(), pos);
         record.setFacing(level.getBlockState(pos).getValue(SpecialFlagBlock.FACING));
+        record.setVisible(FlagConfig.defaultFlagVisible());
         pole.setRecord(record);
         pole.setRedstoneRule(FlagRedstoneRule.NONE);
         FlagEntity entity = FlagEntityFactory.create(level, pos);

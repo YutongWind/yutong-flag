@@ -10,6 +10,7 @@ import java.nio.file.Path;
 public final class FlagConfig {
     private static final ForgeConfigSpec.Builder B = new ForgeConfigSpec.Builder();
     public static final ForgeConfigSpec.BooleanValue ENABLE_CONTROL_GUI = B.comment("是否允许打开控制界面。").define("enableControlGui", true);
+    public static final ForgeConfigSpec.BooleanValue DEFAULT_FLAG_VISIBLE = B.comment("新放置的旗帜，以及存档中尚未保存显示状态的旧旗帜，默认是否显示。true 为显示，false 为隐藏；已经保存为显示或隐藏的旗帜不受此开关影响。").define("defaultFlagVisible", false);
     public static final ForgeConfigSpec.IntValue REQUIRED_PERMISSION_LEVEL = B.comment("上传新图片到服务端和执行 /flag 指令所需的基础权限等级（原版 OP 等级）。").defineInRange("requiredPermissionLevel", 2, 0, 4);
     public static final ForgeConfigSpec.DoubleValue MAX_INTERACT_DISTANCE = B.comment("操作本地核心时的最大交互距离（格）。").defineInRange("maxInteractDistance", 8.0, 0.5, 128.0);
     public static final ForgeConfigSpec.DoubleValue MAX_MOVE_DISTANCE = B.comment("单次移动请求允许的最大距离（格）。").defineInRange("maxMoveDistance", 64.0, 0.0, 1024.0);
@@ -38,6 +39,7 @@ public final class FlagConfig {
     }
     public static Path libraryDir() { return net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get().resolve("yutong_flag").resolve("gallery"); }
     public static boolean enableControlGui() { return ENABLE_CONTROL_GUI.get(); }
+    public static boolean defaultFlagVisible() { return DEFAULT_FLAG_VISIBLE.get(); }
     public static int requiredPermissionLevel() { return REQUIRED_PERMISSION_LEVEL.get(); }
     public static double maxInteractDistance() { return MAX_INTERACT_DISTANCE.get(); }
     public static double maxMoveDistance() { return MAX_MOVE_DISTANCE.get(); }

@@ -2,8 +2,8 @@ package com.yutong.flag.logic;
 
 /**
  * Shared text contract for batch-preview confirmation. Chat may style the
- * confirmation command as a click-to-suggest action, but the command is only
- * placed in the input bar; the player still submits it with Enter.
+ * confirmation command as an aqua, underlined click-to-suggest action, but the
+ * command is only placed in the input bar; the player still submits it with Enter.
  */
 public final class FlagBatchPrompt {
     public static final String PREVIEW_KEY = "debug.yutong_flag.preview_batch";

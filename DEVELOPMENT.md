@@ -1,6 +1,6 @@
 # Yutong's Flag · 开发与验证记录
 
-当前分支版本：**1.0.1-alpha-r37**（从 r21 分出的原版渲染分支）。运行说明与用户操作见 [README.md](README.md)，发布介绍见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r30–r32 恢复核心独立系统、原版实体追踪、同步绑定与逐帧匀速显示；r33 增加默认隐藏、手动或成功应用非空图片自动显示，并修复命令权限、目录、上传与暂停问题；r34 新增仅 OP 可用的调试扳手、模板和纯指令 /flagbatch 批处理；r35 移除四方向复制和线长，只保留取源与单次粘贴，并允许批量换图按 gallery/ 中 PNG 文件名导入或使用图库 ID；r36 将核心控制台与调试扳手的图库选择改为两行五列有界缩略图弹窗。**r37 让待确认批处理预览中的 `/flagbatch confirm <令牌>` 可点击填入聊天命令栏，使用 `SUGGEST_COMMAND` 而不自动发送，仍需玩家按 Enter 确认；同时保留用户更新后的扳手与页签图标材质。** r37 沿用网络协议 **17**、15 种包与 19 项配置，不新增持久化字段、区块强制加载、远距或探针。108 项纯逻辑/契约测试与完整构建通过；本版为小改动，按约定未运行服务端冒烟，也没有真实客户端点击或 Enter 实机验收。以下 r04–r36 为保留的历史记录，当前行为以本节、代码地图 r37 条和文末 r37 记录为准。
+当前分支版本：**1.0.1-alpha-r38**（从 r21 分出的原版渲染分支）。运行说明与用户操作见 [README.md](README.md)，发布介绍见 [DISTRIBUTION.md](DISTRIBUTION.md)，使用权利与限制以 [LICENSE](LICENSE) 为准，最初需求见 [开发要求文档.md](开发要求文档.md)。r30–r32 恢复核心独立系统、原版实体追踪、同步绑定与逐帧匀速显示；r33 增加默认隐藏、手动或成功应用非空图片自动显示，并修复命令权限、目录、上传与暂停问题；r34 新增仅 OP 可用的调试扳手、模板和纯指令 /flagbatch 批处理；r35 移除四方向复制和线长，只保留取源与单次粘贴，并允许批量换图按 gallery/ 中 PNG 文件名导入或使用图库 ID；r36 将核心控制台与调试扳手的图库选择改为两行五列有界缩略图弹窗；r37 让待确认预览中的确认命令可点击填入聊天栏但仍须 Enter。**r38 将可点击确认命令单独设为天蓝色（AQUA）、保留下划线；调试扳手取源并粘贴时复制源旗当前相对自身底部的举升高度，新旗停在该相对高度且不继承运动；新增服务端配置 `defaultFlagVisible=false`，决定新建及未保存显隐状态的旧记录，已保存状态优先。** r38 沿用网络协议 **17**、15 种包；配置由 19 增至 **20 项**，核心/实体 NBT 与图库格式不变，不新增持久化字段、区块强制加载、远距或探针。113 项纯逻辑/契约测试与完整构建通过；未运行服务端冒烟，也没有真实客户端颜色、点击或旗面复制实机验收。以下 r04–r37 为保留的历史记录，当前行为以本节、代码地图 r38 条和文末 r38 记录为准。
 
 ## r04 需求对照
 
@@ -44,6 +44,7 @@
 - r35：简化调试扳手复制并修复批量换图。`debug/DebugService` 移除方向型 `previewClone*`、克隆计划/确认及会话线长，保留右键核心捕获模板、潜行右键 `pasteDirect` 单次独立粘贴与对应撤销；`WrenchActionPacket` 白名单删掉方向复制动作，新增 `public static boolean previewImage(ServerPlayer player, int radius, String requested)`：空或已存在规范哈希直接使用，否则调用 `ServerImageLibrary.importLocal(input, reason)` 校验并规范化源 PNG、写入图库并广播，再用规范哈希走正常批量预览。`previewBatch` 与 `previewImage` 都先经过共享 `gate` 再进入 `stageBatch`，不重复限流。`WrenchScreen` 移除四方向及线长控件，保留批量属性、波幅、图像输入、清图与确认/撤销；`submitImage()` 发送 `image:<输入>`，输入框聚焦按 Enter 与点击按钮一致。`WrenchState`/`WrenchStatePacket` 的同步概要去掉线长与待确认种类，保留半径、源名、模板、待确认计数、跳过数、撤销条数、反馈与 undoCount。纯逻辑 `WrenchState`/`FlagBatchRegressionTest` 更新构造；`FlagDebugContractTest` 锁定 `previewImage`、调用图库导入/广播、无方向复制服务端入口且界面不发送 `clone:*`。`FlagBatchCommand` 删除 `clone`、`cloneat`，`image` 改调 `previewImage`。`ModNetwork.PROTOCOL="17"`，注册包仍 15 种，无新配置/NBT/图库格式。
 - r36：图库改为有界缩略图弹窗。新增纯 Java `logic/ImagePickerGrid` 负责两行五列（每页 10 张）、固定 104×93 格含 5/6 像素间隙、页码夹取、格子命中与整数限界等比 fit；新增 `logic/FlagGallerySelection.select` 通过 `FlagGuiDraft.setGalleryIdForPreview` 只设规范 ID 与预览标记，不提交。`LocalImageGallery.select(Path)` 可点选现有规范化路径；旧下一项/轮换方法为兼容既有测试保留但界面不再调用。`client/ImagePickerOverlay` 自绘等比缩到视口的 568×270 模态面板，固定 96×66 棋盘底、逐格边框、选中/悬停框、文件名或截断 ID 标签、上一页/下一页/关闭和页码，点击面板外或 Esc 取消，独占 parent 输入；本地与服务端共用此控件。`client/LocalThumbnailCache` 仅在客户端会话缓存路径缩略图，限 64 MiB/64M 像素及 192×144，失败不反复解码；`FlagControlScreen.previewPickedLocal` 仍走原 PNG 校验 `readLocalPng`→`stageLocalPreview`，服务端选择走 `FlagGallerySelection.select` 并只预览。`ClientImageCache` 新增路径哈希的 `local/` 纹理槽、替换纹理前释放旧同 ID 动态纹理、登出释放本地纹理；服务器缺图用队列以 250ms 间隔发送，每帧至多一条，保留 5 秒重试、规范哈希限制与分块下载。`FlagControlScreen` 两个图库按钮改开弹窗，保留应用图库/上传并应用/清空/移出逻辑；`WrenchScreen` 增加静态最新图库、`rememberGallery` 与弹窗按钮，点选只写回 `imageText/imageBox`，点“批量换图”或输入框聚焦按 Enter 仍调用 `DebugService.previewImage` 生成待确认预览；`DebugService.openWrench` 先 `FlagService.sendGallery` 再发打开状态。`ClientPacketHandler` 把图库先记到 WrenchScreen 再转交 FlagControlScreen；`ClientSessionEvents` 登出清本地缩略图/图库/待发请求。
 - r37：批处理确认命令可点击填入。新增纯 Java `logic/FlagBatchPrompt` 提供预览键、确认后缀键、悬停提示键、固定前缀 `/flagbatch confirm `、`confirmCommand(token)` 与 `isPreviewNotice(key)`。`DebugService.feedback` 在预览通知且令牌非空时，把原整句拆为本地化前缀 + 带下划线、悬停提示及 `ClickEvent.Action.SUGGEST_COMMAND` 的确认命令 + 本地化后缀；不使用 `RUN_COMMAND`，不调用确认方法，不创建新令牌。`WrenchScreen.feedback` 用同一纯模型构建可点击面板文字；普通聊天 `tell` 与扳手共享同一反馈。双语从 185 增至各 187 键（净 +2，预览前缀改为不含命令的提示，后缀并入有效期待确认提示，新增点击说明）。协议保持 17、15 种包，行为/权限/确认与过期/撤销逻辑、19 项配置、NBT 和图库格式均不变。新增 `FlagBatchPromptTest` 三项并扩展 `FlagDebugContractTest`，共 108 项通过；未运行服务端冒烟。用户自行更新两张已跟踪材质：`textures/item/flag_wrench.png` 16×16、`textures/item/tab_icon.png` 32×32，源码与成品哈希见文末 r37 记录。
+- r38：确认命令配色、复制当前举升高度与默认显隐配置。`DebugService.confirmationCommand` 在原点击与悬停样式上追加 `withColor(ChatFormatting.AQUA)`；只有命令文字变色，前后本地化提示保留普通聊天颜色，点击仍用 `SUGGEST_COMMAND`。`FlagConfig` 新增 `DEFAULT_FLAG_VISIBLE`（`ForgeConfigSpec.BooleanValue`，`defaultFlagVisible=false`）及 `defaultFlagVisible()`；`FlagRecord.load` 只在该 `visible` 布尔键缺失时使用配置，已有保存值优先；`FlagService.ensureCore` 新建记录时按该项设置初始显隐，模板批处理等显式写显隐规则不变。纯 `FlagMotionState` 新增 `relativeHeight(height,defaultY)`、`settledAtOffset(baseY,offset)`，有限值/溢出校验；`DebugService.Session.sourceOffsetY` 只保存取源旗当前相对自身底部高度，取源（含按名）计算、清除归零；直接粘贴把偏移作为新旗初始运动快照 `moving=false` 恢复，新旗停在新底部上方同高度，不复制速度、剩余 tick 或方向。偏移不进入 `FlagTemplate`、包或 NBT，范围批处理保持不动源实时高度。配置 19→20 项，协议 17、15 包、visible NBT 键不变。新增 `FlagMotionStateTest` 并扩展 `FlagDebugContractTest`，共 113 项通过；未冒烟/未实机。
 - `logic/FlagConfig`、`config/yutong_flag/config.toml`：配置与库同根。运行时生成的配置在开发目录 `run/config/yutong_flag/`。
 
 ## 状态与同步约定
@@ -71,10 +72,11 @@
 - r35：协议升为 `17`，仍注册 15 种数据包、19 项配置、图库、核心与实体持久化沿用。`WrenchState`/`WrenchStatePacket` 去掉 r34 的 `lineLength` 与 `pendingKind`（均只存在会话/同步包）；`WrenchActionPacket` 的调试白名单移除方向复制，保留粘贴/撤销及批量入口；请求包不再提供方向型复制动作。解码端拒绝已删除动作，旧 r34 客户端和新服务端的调试线格式不互通；请双端同用 r35。批量换图不增包：`image` 字符串先在服务端解析为已有哈希或经既有导入函数规范化入库，再生成普通批量预览；真正的改旗仍走确认并保存撤销。其余 r33 显隐同步、r32 连续显示、核心/实体/图库数据不变，不删除已有旗或存档。
 - r36：协议仍为 `17`，仍注册 15 种包，网络布局、核心/实体 NBT、19 项配置与图库格式未改。图库弹窗完全在客户端复用既有 `GallerySyncPacket` 与 `ImageRequestPacket`；缩略图不上传，选图不发送样式/调试动作。核心仍由原“应用图库图片/上传并应用”提交，扳手选图仍由既有 `image:<输入>` 动作生成服务端预览并确认；网络逐包限流未放宽，缺图请求改由客户端跨帧排队。双端同时使用 r36，旧 r34（协议 16）及更早版本不可混用。
 - r37：协议仍为 `17`，仍注册 15 种包，网络布局、核心/实体 NBT、19 项配置与图库格式未改。`DebugService.feedback` 与 `WrenchScreen.feedback` 仅把既有预览通知的整段文本改为可点击的聊天组件，确认命令是 `/flagbatch confirm <令牌>`；客户端使用原版 `SUGGEST_COMMAND` 仅填入聊天栏，玩家按 Enter 后走原 `/flagbatch confirm` 命令、Brigadier 权限要求和服务端 `DebugService.confirm`。不存在自动确认、放宽过期、绕过 OP 或新增网络请求；原面板确认按钮与手输命令保留。双端建议同时使用 r37；不与 r34（16）及更早混用。
+- r38：协议仍为 `17`，仍注册 15 种包；包字段、布局与图库格式均未改。显隐配置新增于服务端主配置，不是同步包字段；现有 `WrenchStatePacket` 不携带 `sourceOffsetY`，它只在服务端调试会话内存中由取源更新、由直接粘贴读取，退出/清源/停服清除。直接粘贴仍创建独立核心/记录/实体，新 ID 和名由原服务建立，`restoreMotionState` 只设置新实体初始高度/停止状态并通过既有实体同步数据下发；没有新增实体 metadata 访问器。旧客户端可解同一 r37 线格式，但不会显示本次天蓝色/高度行为，发布仍要求双端 r38。20 项配置、核心 `visible` 键与实体 NBT 沿用，无迁移。
 
 ## 配置、资源与安全边界
 
-- 主配置 19 项：8 项基础运动/权限/调试 + `maxOffset`、`minScale`、`maxScale`、`maxRotationDegrees`、`maxImageUploadBytes`、`maxImageDimension`、`maxImagePixels`、`storedImageMaxDimension`、`maxGalleryImages`、`minWaveAmplitude`（默认 0，范围 0～4）、`maxWaveAmplitude`（默认 2，范围 0～4）（详见 README 表）。Forge 重载可能让边界小于已存记录幅度；显示安全读取不崩溃，重新提交/仅调幅度时按服务端当前范围校验，命令静默返回 0。
+- 主配置 20 项：8 项基础运动/权限/调试 + `defaultFlagVisible`（默认 `false`，未保存显隐状态的新建/旧记录初始值）+ `maxOffset`、`minScale`、`maxScale`、`maxRotationDegrees`、`maxImageUploadBytes`、`maxImageDimension`、`maxImagePixels`、`storedImageMaxDimension`、`maxGalleryImages`、`minWaveAmplitude`（默认 0，范围 0～4）、`maxWaveAmplitude`（默认 2，范围 0～4）（详见 README 表）。Forge 重载可能让边界小于已存记录幅度；显示安全读取不崩溃，重新提交/仅调幅度时按服务端当前范围校验，命令静默返回 0。`defaultFlagVisible` 不覆盖已保存的 `visible` 字段。
 - 默认上传/源 PNG ≤8 MiB、解码宽高 ≤4096、像素 ≤16,777,216；规范最长边 1024（配置最大 2048）。r15 客户端原生多选后不按扩展名筛选，逐个做文件大小（客户端预览上限 64 MiB）、PNG 魔数、可解码尺寸和像素（客户端预览上限 67,108,864 像素）检查，以便宽限预览本机图片；服务端独立按实际配置完整校验且是唯一决定入库/应用的权威。因此本机预览成功不保证超限图能通过服务端上传。
 - 规范化不放大，只等比缩小；保留原始画布、透明留边、alpha 256 级。保证整图不裁剪不拉伸。库以规范化后字节的 SHA-256 命名，同图去重；规范名之外文件不列为图库可选条目，`/flag gallery` 只接受单个安全基名，检查父目录确为目标库、普通文件、大小、PNG 真格式后入库。
 - 管理员源文件导入后保留原文件；规范文件留在同一 gallery 目录。客户端“服务端图库”只接收 hash ID 列表，再按 ID 请求读取；不存在任意文件读/外网 URL。r15 的“本地图库”完全不同：只在客户端会话保存用户亲自在原生对话框选中的本机路径和当前预览，不将路径发往服务端、不列服务端目录，也不复制图片到任意目录；上传完成后服务端仍按原规则生成/去重一个规范哈希文件。
@@ -137,6 +139,8 @@
 
 | r37 `logicTest` / `build` | 显式 Oracle JDK 17、离线单 worker：`logicTest` 退出码 0，**BUILD SUCCESSFUL in 10s，108 tests found / 108 successful / 0 failed / 0 skipped，0 containers failed**；完整 `build` 退出码 0，**BUILD SUCCESSFUL in 9s，108/108 成功**。成品 316,952 字节 / 186 条目，SHA-256 见末尾 r37 记录；历史 jar 保留，未 clean。 |
 | r37 验收边界 | 按项目小改动规则只重新构建并运行自动回归，**未运行 `runServer` 冒烟**；WrenchScreen/DebugService 已编译打包并核对常量池、成品元数据与两张材质字节，不把纯逻辑/契约测试成功当作真实聊天点击、悬停或 Enter 已实机通过。 |
+| r38 `logicTest` / `build` | 显式 Oracle JDK 17、离线单 worker：`logicTest` 退出码 0，**BUILD SUCCESSFUL in 7s，113 tests found / 113 successful / 0 failed / 0 skipped，0 containers failed**；完整 `build` 退出码 0，**BUILD SUCCESSFUL in 10s，113/113 成功，0 失败、0 跳过**。成品 317,976 字节 / 186 条目，SHA-256 见末尾 r38 记录；历史 jar 保留，未 clean。 |
+| r38 验收边界 | 未运行 `runServer` 冒烟（新配置项的实际 TOML 生成/缺键加载、模组启动未重新实跑）；已编译打包并核对 MANIFEST/mods.toml、配置布尔值与 getter、`DebugService.Session.sourceOffsetY`。未实机确认聊天与扳手命令天蓝色、复制后相对高度/停止/复位/撤销/重启保留，及已有 `visible` 记录不受默认配置覆盖；自动测试不替代真实客户端与世界验收。 |
 
 以上为阶段性记录；最终一次 `build` 与 `runServer` 的结果见下方最终构建记录。
 
@@ -172,6 +176,7 @@
 - **1.0.1-alpha-r35**：根据实机截图移除调试扳手的北/东/南/西方向复制、线长、复制预览及 `/flagbatch clone`/`cloneat`，只保留右键核心取源、潜行右键单面新旗粘贴；批量换图界面和纯指令改为同时接受已有图库 ID 或 `gallery/` 中 PNG 文件名（`kaz_01`、`kaz_01.png`），源图经服务端验证规范化入库与图库广播后只生成待确认预览，输入框 Enter 可提交，清图仍为独立动作。协议 `17` 仍 15 种包，19 项配置与核心/实体/图库持久化不变，无远距或探针。98 项测试、完整构建和 100 tick 空服冒烟通过，未真实客户端实测。成品与哈希见文末 r35 记录。
 - **1.0.1-alpha-r36**：核心控制台本地/服务端图库与扳手图库选择改为两行五列有界缩略图弹窗，点选只预览或填入输入框，应用/上传/清图及批量预览确认逻辑保留；协议仍 17、15 种包、19 项配置。
 - **1.0.1-alpha-r37**：聊天与扳手批处理预览中的 `/flagbatch confirm <令牌>` 可点击填入聊天命令栏，使用原版 `SUGGEST_COMMAND`，仍需玩家按 Enter，服务端权限、令牌、过期与目标校验不变；包含用户更新的扳手及创造页签图标。协议仍 17、15 种包、19 项配置。108 项测试与完整构建通过，小改动未运行冒烟，未真实客户端点击验收。
+- **1.0.1-alpha-r38**：批处理确认命令单独设为天蓝色并保留下划线、点击填入与 Enter 确认；调试扳手取源并直接粘贴时复制源旗当前相对自身举升高度，新旗在新底部上方相同高度静止，可正常停止/复位；新增 `defaultFlagVisible=false` 配置，新旗及缺失显隐字段的旧记录按配置，已保存值优先。仍 17 协议/15 包，配置增至 20 项，NBT/图库不变。113 项测试与完整构建通过，未运行冒烟/实机验收。
 - **1.0.0-release-r33**：新增持久化与同步的旗面显隐。新旗、加载旗及缺少新字段的旧记录默认隐藏；主界面按钮手动显示/隐藏，成功应用非空图片自动显示；姿态、镜像、波幅、改名、移动、红石不自动显示，隐藏不暂停模拟、不删实体但跳过布面与独立阴影。主界面不暂停集成服务端；准星本地 `/flag` 同验 OP，名称解析走权威目录；上传成功落盘后才入图库并自动显示，失败不污染状态。协议升 `15`，仍 13 种包、19 项配置，NBT 增可选 `visible`；87 项纯逻辑测试、完整构建与 100 tick 空服冒烟通过，未实机验收。详见文末 r33 记录。
 - **1.0.0-beta-r32**：补回移动旗面的连续匀速显示。客户端使用已同步的起点、目标、总时长、版本与单调时钟，从当前高度按剩余分数时长逐帧采样；同一版本被量化或稀疏发送的位置不再驱动布面速度，服务端等距步进和权威落点不变。连续偏移只作用于旗布，原版阴影仍跟原版坐标。协议仍 `14`、19 项配置、NBT 与包集合沿用；新增 6 项采样回归（总计 86 项），完整构建与 100 tick 服务端冒烟通过，无真实客户端验收。详见文末 r32 记录。
 - **1.0.0-beta-r31**：修复 r30 的客户端旗面与阴影完全不绘制。将核心绑定从仅服务端字段改为 `OPTIONAL_BLOCK_POS` 实体同步数据并保留唯一旗面守卫，显示不再依赖未同步的 NBT/字段；不要求重建已有旗。协议 `14`，13 种包、19 项配置及 NBT 三键沿用；新增编译产物同步契约回归，80 项纯逻辑测试、完整构建与 100 tick 服务端冒烟通过，无真实客户端实机验收。详见文末 r31 记录。
@@ -690,3 +695,32 @@ r14 已交付后，用户基于核心控制台截图与服务端 `gallery` 目�
 - 用户材质：`textures/item/flag_wrench.png` 为 16×16 RGBA、233 字节，SHA-256 `4FFF5C0276EE511F3319EE87150A0C80B208CF9C9ECA995B96EF7FF7ECFF40B7`；`textures/item/tab_icon.png` 为 32×32 RGBA、1,035 字节，SHA-256 `D20BAAB08B997AD600D8C5099B7CA1692797AC62B0705E6A029A1D9BD9F529A0`。JAR 内字节与源码最终文件逐一相同，模型仍指向这两张 item 纹理；旧 r36 及更早成品保留，不 clean。
 - `FlagBatchPromptTest` 三项覆盖精确确认命令、空串/修剪、预览键识别；`FlagDebugContractTest` 增补检查 `confirmationCommand`、原版 `SUGGEST_COMMAND`/点击与悬停调用/提示键，明确没有 `RUN_COMMAND`，并核对扳手界面引用共用提示模型。显式 JDK 17、离线单 worker 的 `logicTest` 与完整 `build` 退出 0，**108 found / 108 successful / 0 failed / 0 skipped**，构建耗时分别约 10s 与 9s；日志在 `%TEMP%/yutong-r37-*.log`。按小改动规则未运行服务端冒烟。
 - 成品 `build/libs/yutong-flag-1.0.1-alpha-r37.jar`：**316,952 字节 / 186 条目**，SHA-256 `8DFE0F3906DAE7C4C36058A4CB0A4D4289C8ED4A2A0D27E50840FD9D167B4392`；MANIFEST 与 `mods.toml` 标识 `1.0.1-alpha-r37`，modId `yutong_flag`。**未实机验收**点击填入后的输入框内容、下划线/悬停文字、实际按 Enter 与确认成功、过期或错误令牌、不同 GUI 尺度与多人交互；自动测试不能替代真实客户端点击，请双端 r37 并备份后复测。
+
+## 1.0.1-alpha-r38 确认命令配色、复制举升高度与默认显隐配置（2026-12-30）
+
+### 需求
+
+- 用户确认 r37 可测试无误后提出三项调整：批处理预览中可点击的确认命令部分染成截图标示的天蓝色；调试扳手取源并粘贴旗帜时复制旗帜实体当前高度，例如已上升 10 格的源旗，新复制的旗也应停在其自身底部上方 10 格，而不是回到底部；新增配置选项决定旗帜初始显示/隐藏，默认隐藏。
+
+### 天蓝色确认命令
+
+- `DebugService.confirmationCommand` 继续用原版 `ClickEvent.Action.SUGGEST_COMMAND` 与悬停提示；样式末尾增加 `withColor(ChatFormatting.AQUA)`，只有 `/flagbatch confirm <令牌>` 文字为天蓝色，仍带下划线和点击填命令栏行为，不引用 `RUN_COMMAND`，不调用确认方法。
+- `DebugService.feedback` 的聊天预览和 `WrenchScreen.feedback` 的面板预览共用这一构建路径；前后中英文提示仍保持普通颜色。发到聊天栏后仍必须由玩家按 Enter 发送，原确认按钮、OP 校验、最新令牌、两分钟有效期与目标校验保持。
+
+### 复制当前相对举升高度
+
+- `FlagMotionState.relativeHeight(double height, double defaultY)` 计算源实体当前 `getY() - getDefaultY()`；默认高度是每面旗创建时的核心底上方 2 格，不会因移动作业写回。因此已上升 10 格的旗当前相对举升为 10；移动中使用当时实体位置，不依赖尚未完成的剩余时长。
+- `DebugService.Session.sourceOffsetY` 是服务端当前登录内存中的取源数据：`pickSource` 和按名取源从已加载有效核心的当前绑定实体捕捉偏移；清除源/预览归零，退出登录或停服清会话。它不是新增 NBT、包字段、`WrenchState` 字段或模板组件；`/flagbatch` 的模板批处理与范围动作不改变目标当前高度。
+- `FlagMotionState.settledAtOffset(double baseY, double offset)` 返回有限、静止的运动快照：`y=baseY+offset`、`targetY=y`、`speed=0`、`ticksRemaining=0`、`moving=false`、`defaultY=baseY`；辅助函数拒绝非有限输入和双重溢出，负偏移也按相对位置处理。
+- `DebugService.pasteDirect` 在创建新核心、目录与独立实体后，用 `restoreMotionState(settledAtOffset(newEntityY, sourceOffsetY))` 恢复静止快照。目标方块为新底部高度，新旗停在新底部上方源旗当前相对高度。新旗保持独立 UUID/自动名称/模板属性，不启动旧速度或剩余时长，原运动输入（`FlagConsoleInputs`）可沿用但当前未运行；手动停止保持，复位会回到新旗自身 `defaultY`。撤销直接粘贴仍只移除这次新记录匹配的旗及其绑定实体。没有新增同步字段或包。
+
+### 默认显隐配置
+
+- `FlagConfig` 新增 `DEFAULT_FLAG_VISIBLE = B.comment(中文说明).define("defaultFlagVisible", false)`，字段类型为 `ForgeConfigSpec.BooleanValue`，getter 为 `defaultFlagVisible()`；服务端配置权威。配置总数由 19 增至 20，说明为中文。
+- `FlagRecord.load` 读取 `visible` 布尔键：有键就保留保存值（包含显式 `true`/`false`），缺失才以 `FlagConfig.defaultFlagVisible()` 初始化；缺字段的旧 r32 数据与完全不存在的旧档因此按配置默认，默认仍隐藏。`FlagService.ensureCore` 新建记录的初始 `visible` 也取该项；已有记录继续保存原始值，修改配置不会强制翻转已有旗。显式应用非空图片自动显示、手动显示/隐藏及其它批处理写显隐的规则不变。
+
+### 回归、构建与边界
+
+- 新增 `FlagMotionStateTest` 覆盖默认高度/举升/下降/浮点细节、静止快照各字段、负偏移、非法数值/溢出拒绝、`FlagDebugContractTest` 扩展至 AQUA、`withColor`、`sourceOffsetY`、`relativeHeight`/`settledAtOffset`/`restoreMotionState`、配置字段与两处读取接线。`logicTest` 与完整 `build` 均退出 0，共 **113 tests found / 113 successful / 0 failed / 0 skipped**；构建 10s。日志在 `%TEMP%/yutong-r38-logictest.log` 与 `%TEMP%/yutong-r38-build.log`。
+- 成品 `build/libs/yutong-flag-1.0.1-alpha-r38.jar`：**317,976 字节 / 186 条目**，SHA-256 `47AABF3F2764F185DB8D2C4093C1115BBC03DF242499D20C2217D7041E59AA2C`；MANIFEST 与 `mods.toml` 均为 `1.0.1-alpha-r38`，modId `yutong_flag`；`javap` 核对 `DEFAULT_FLAG_VISIBLE` 为 `ForgeConfigSpec$BooleanValue`、getter 与 `Session.sourceOffsetY` 入包。旧 r37 与更早 jar 保留，未 clean。
+- **未运行真实客户端或服务端实机验收**：天蓝色、悬停、点击填入与 Enter、复制后实际渲染高度/复位/撤销/保存重载、配置生成与旧档缺字段行为、不同配置下新旧旗显隐边界均需游戏内复测。本次也未重新执行 `runServer` 冒烟；自动测试和静态成品核对不代表这些端到端路径已通过。双端建议同时使用 r38，升级前备份世界与 `config/yutong_flag/`。

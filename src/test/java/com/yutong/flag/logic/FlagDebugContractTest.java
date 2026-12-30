@@ -161,6 +161,10 @@ class FlagDebugContractTest {
                 "a preview click must never submit the confirmation command");
         assertTrue(service.strings().contains("withClickEvent"));
         assertTrue(service.strings().contains("withHoverEvent"));
+        assertTrue(service.strings().contains("net/minecraft/ChatFormatting"),
+                "the confirmation command must be styled separately from its surrounding preview text");
+        assertTrue(service.strings().contains("AQUA"));
+        assertTrue(service.strings().contains("withColor"));
         assertTrue(service.strings().contains("debug.yutong_flag.preview_click_hint"),
                 "the clickable command must explain that Enter is still required");
 
@@ -168,5 +172,32 @@ class FlagDebugContractTest {
         assertTrue(screen.strings().contains("com/yutong/flag/logic/FlagBatchPrompt"));
         assertTrue(screen.strings().contains("debug.yutong_flag.preview_suffix"),
                 "the wrench console keeps showing the complete confirmation command as plain text");
+    }
+
+    @Test
+    void copiedHeightIsSessionSnapshotDataRatherThanATemplateComponent() throws IOException {
+        ClassShape session = shape("com/yutong/flag/debug/DebugService$Session");
+        assertEquals("D", session.fields().get("sourceOffsetY"));
+        ClassShape service = shape("com/yutong/flag/debug/DebugService");
+        assertTrue(service.strings().contains("relativeHeight"),
+                "capture the source entity's current lift relative to its own default height");
+        assertTrue(service.strings().contains("settledAtOffset"),
+                "a clone is stopped at the copied lift above its new pole base");
+        assertTrue(service.strings().contains("restoreMotionState"),
+                "the new clone must receive its lifted position authoritatively on the server");
+        assertFalse(service.strings().contains("setSourceOffset"),
+                "height is not a client-submitted value");
+    }
+
+    @Test
+    void visibilityDefaultsAreWiredThroughTheNamedBooleanConfig() throws IOException {
+        ClassShape config = shape("com/yutong/flag/config/FlagConfig");
+        assertEquals("Lnet/minecraftforge/common/ForgeConfigSpec$BooleanValue;", config.fields().get("DEFAULT_FLAG_VISIBLE"));
+        assertTrue(config.method("defaultFlagVisible", "()Z"));
+        assertTrue(config.strings().contains("defaultFlagVisible"));
+        assertTrue(shape("com/yutong/flag/logic/FlagRecord").strings().contains("defaultFlagVisible"),
+                "legacy records without a saved visibility field use the configured default");
+        assertTrue(shape("com/yutong/flag/logic/FlagService").strings().contains("defaultFlagVisible"),
+                "newly placed flags use the configured default before any explicit show/hide or image application");
     }
 }

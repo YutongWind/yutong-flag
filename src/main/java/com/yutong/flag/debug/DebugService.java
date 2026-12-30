@@ -21,6 +21,7 @@ import com.yutong.flag.logic.ServerImageLibrary;
 import com.yutong.flag.logic.WrenchState;
 import com.yutong.flag.network.ImageTransferManager;
 import com.yutong.flag.network.WrenchStatePacket;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -110,6 +111,8 @@ public final class DebugService {
         int radius = FlagBatchRules.DEFAULT_RADIUS;
         FlagTemplate template;
         String sourceName = "";
+        /** Current lift above the source's own default height, captured with the template. */
+        double sourceOffsetY;
         Pending pending;
         Undo undo;
         String noticeKey = "";
@@ -170,6 +173,7 @@ public final class DebugService {
                 .withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, command))
                 .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
                         Component.translatable(FlagBatchPrompt.CLICK_HINT_KEY)))
+                .withColor(ChatFormatting.AQUA)
                 .withUnderlined(true);
         return Component.literal(command).withStyle(style);
     }
@@ -217,6 +221,7 @@ public final class DebugService {
         }
         FlagRecord record = pole.getRecord();
         s.template = FlagTemplate.of(record, pole.getRedstoneRule(), pole.getMotionInputs());
+        s.sourceOffsetY = sourceHeightOffset(FlagService.findBoundFlag(level, pos));
         s.sourceName = record.name();
         s.pending = null;
         notice(s, PICKED, record.name(), 0, 0);
@@ -233,6 +238,7 @@ public final class DebugService {
         Target target = resolve(player.server, new TargetKey(entry.id(), entry.dimension(), entry.pole()));
         if (target == null) { fail(s, RequestResult.NOT_LOADED); sendState(player); return false; }
         s.template = FlagTemplate.of(target.record, target.pole.getRedstoneRule(), target.pole.getMotionInputs());
+        s.sourceOffsetY = sourceHeightOffset(target.entity);
         s.sourceName = target.record.name();
         s.pending = null;
         notice(s, PICKED, s.sourceName, 0, 0);
@@ -252,7 +258,7 @@ public final class DebugService {
             else { notice(s, CLONE_BLOCKED, "", 0, 0); }
             sendState(player); return false;
         }
-        CreatedClone created = createClone(level, target, s.template);
+        CreatedClone created = createClone(level, target, s.template, s.sourceOffsetY);
         if (created == null) { notice(s, CLONE_BLOCKED, "", 0, 0); sendState(player); return false; }
         s.pending = null;
         s.undo = new CloneUndo(List.of(created));
@@ -500,7 +506,7 @@ public final class DebugService {
             case "state" -> sendState(player);
             case "clear" -> {
                 if (!gate(player, s, "clear")) { sendState(player); return; }
-                s.template = null; s.sourceName = ""; s.pending = null;
+                s.template = null; s.sourceName = ""; s.sourceOffsetY = 0.0D; s.pending = null;
                 notice(s, CLEARED, "", 0, 0); sendState(player);
             }
             default -> { notice(s, INVALID_ACTION, "", 0, 0); sendState(player); }
@@ -587,6 +593,10 @@ public final class DebugService {
 
     private static TargetKey key(Target t) { return new TargetKey(t.id, t.level.dimension(), t.pos); }
 
+    private static double sourceHeightOffset(@org.jetbrains.annotations.Nullable FlagEntity entity) {
+        return entity == null ? 0.0D : FlagMotionState.relativeHeight(entity.getY(), entity.getDefaultY());
+    }
+
     private static @org.jetbrains.annotations.Nullable Target resolve(MinecraftServer server, TargetKey key) {
         ServerLevel level = server.getLevel(key.dimension);
         if (level == null || !level.hasChunkAt(key.pos)) { return null; }
@@ -654,9 +664,20 @@ public final class DebugService {
         return Site.READY;
     }
 
-    /** A clone uses a fresh identity/name and the captured template, never a copied directory or motion plan. */
-    private static @org.jetbrains.annotations.Nullable CreatedClone createClone(ServerLevel level, BlockPos pos, FlagTemplate template) {
-        if (template == null || cloneSite(level, pos) != Site.READY) { return null; }
+    /**
+     * A clone uses a fresh identity/name and the captured template. Its current
+     * vertical offset is copied relative to its own new default height, and it
+     * starts stopped; no directory entry, UUID or in-flight motion plan is copied.
+     */
+    private static @org.jetbrains.annotations.Nullable CreatedClone createClone(ServerLevel level, BlockPos pos,
+                                                                                FlagTemplate template, double heightOffset) {
+        if (template == null || !Double.isFinite(heightOffset) || cloneSite(level, pos) != Site.READY) { return null; }
+        FlagMotionState clonePose;
+        try {
+            clonePose = FlagMotionState.settledAtOffset(pos.getY() + 2.0D, heightOffset);
+        } catch (IllegalArgumentException invalidHeight) {
+            return null;
+        }
         BlockState old = level.getBlockState(pos);
         FluidState fluid = old.getFluidState();
         boolean water = fluid.isSource() && fluid.is(FluidTags.WATER);
@@ -668,9 +689,11 @@ public final class DebugService {
         if (!(level.getBlockEntity(pos) instanceof SpecialFlagBlockEntity pole)) { level.removeBlock(pos, false); return null; }
         if (FlagService.ensureCore(level, pos, pole) != RequestResult.OK) { level.removeBlock(pos, false); return null; }
         FlagRecord record = pole.getRecord();
-        if (record == null) { level.removeBlock(pos, false); return null; }
-        Target target = new Target(level, pos, record.id(), pole, record, FlagService.findBoundFlag(level, pos));
+        FlagEntity entity = record == null ? null : FlagService.findBoundFlag(level, pos);
+        if (record == null || entity == null) { level.removeBlock(pos, false); return null; }
+        Target target = new Target(level, pos, record.id(), pole, record, entity);
         writeProperties(target, template);
+        entity.restoreMotionState(clonePose);
         FlagService.notifyAllViewers(level, pos);
         return new CreatedClone(level.dimension(), pos, record.id());
     }

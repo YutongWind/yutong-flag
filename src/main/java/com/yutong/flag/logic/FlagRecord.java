@@ -19,7 +19,7 @@ public final class FlagRecord {
     private FlagTransform transform = FlagTransform.IDENTITY;
     /** Direction of the crank and therefore of the flag's native XY plane. */
     private Direction facing = Direction.NORTH;
-    /** New and legacy saves start hidden; only an explicit show or a successful image application changes this. */
+    /** A fresh or unspecified record follows defaultFlagVisible; an explicit saved state is retained. */
     private boolean visible;
 
     public FlagRecord(UUID id, String name, ResourceKey<Level> dimension, net.minecraft.core.BlockPos pole) {
@@ -79,9 +79,10 @@ public final class FlagRecord {
                 tag.contains("scale") ? tag.getFloat("scale") : 1.0F,
                 tag.getFloat("yaw"), tag.getFloat("pitch"), tag.getFloat("roll"),
                 waveAmplitude, FlagSymmetry.fromId(tag.getInt("symmetry")));
-        // Existing r32 flags had no visibility control. Keep their art and pose, but
-        // apply the new hidden-by-default contract until a player chooses to show them.
-        record.visible = tag.contains("visible") && tag.getBoolean("visible");
+        // Pre-r33 records have no visibility field: only those use the configured
+        // default. A saved true/false is authoritative and survives config changes.
+        record.visible = tag.contains("visible") ? tag.getBoolean("visible")
+                : com.yutong.flag.config.FlagConfig.defaultFlagVisible();
         return record;
     }
 }

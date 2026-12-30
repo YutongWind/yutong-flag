@@ -14,7 +14,7 @@
 | GitHub 地址 | [YutongWind/yutong-flag](https://github.com/YutongWind/yutong-flag) |
 | 许可 | [个人使用许可 1.0](LICENSE)（仅限个人、非商业使用；修改与服务器部署须获授权） |
 | 适用环境 | Minecraft Java Edition 1.20.1 · Forge 47.4.0 及以上 |
-| 当前版本 | `1.0.1-alpha-r37` |
+| 当前版本 | `1.0.1-alpha-r38` |
 
 ## 简介
 
@@ -42,13 +42,15 @@
 
 **1.0.1-alpha-r37 让批处理预览的确认命令可点击填写。** 聊天反馈和调试扳手中生成待确认预览后，带下划线的 `/flagbatch confirm <令牌>` 可以点击，将这条确认命令自动填入聊天命令栏；鼠标悬停会提示“点击填入命令栏，按 Enter 确认”。这里使用原版命令建议动作 `SUGGEST_COMMAND`，不会发送指令或调用确认逻辑，不带 `RUN_COMMAND`。仍需玩家自行按 Enter；发送后由服务端重新检查 OP 权限、最新令牌、约两分钟有效期、目标集合、半径与目标状态，旧令牌或已变化的目标会被拒绝，错误或过期时需重新预览。原有确认按钮、手动输入命令及关闭界面不暂停单人集成服务端的规则均保留。本版同时包含用户更新后的调试扳手和创造页签图标材质，以及 r36 的图库缩略图弹窗；网络协议保持 `17`（15 种包），19 项配置、核心/实体 NBT、图库格式、批量换图与确认/撤销逻辑均未改变。双端请使用 r37。仍不包含远距渲染、LOD、性能探针或平行旗帜数据源。
 
+**1.0.1-alpha-r38 调整确认命令配色、复制举升高度和默认显隐。** 批处理预览中只有可点击的 `/flagbatch confirm <令牌>` 命令呈天蓝色并带下划线，前后提示保持普通聊天颜色；仍用原版 `SUGGEST_COMMAND` 填入命令栏，必须玩家按 Enter 才发送并确认。调试扳手取源时新增记住源旗当前相对自身底部的举升高度：例如源旗已上升 10 格，粘贴的新旗会停在新旗自身底部上方 10 格，而不是回到底部。新旗完全静止，不继承升降速度、剩余时长、方向或红石，可用原停止/复位；此高度只属于直接粘贴快照，不改变 `/flagbatch` 属性模板、范围批处理或撤销规则。服务端配置新增 `defaultFlagVisible`，默认 `false`：新建旗和没有保存显隐字段的旧记录按它初始化，已保存的“显示中/已隐藏”状态不受变更影响。配置由 19 项增至 **20 项**，说明仍为中文；网络协议保持 `17`、仍注册 15 种包，NBT 键与图库格式未变。客户端和服务端请同时使用 r38。仍不包含远距渲染、LOD、性能探针或平行旗帜数据源。
+
 现在放下“旗帜核心”就会自动建立系统并生成旗面，不再需要下界之星或激活仪式。底座、普通杆身和顶饰都是纯装饰，可以随意摆放、缺省或拆除，不参与激活、维持、红石或清理；系统只认核心及其独立绑定的旗面。放下或加载核心时自动恢复已有记录并确保只保留一面旗布和一套阴影，重复的绑定视觉会被清理。拆掉核心会结束系统、停止并移除旗面、释放名称和路由并清理规则，装饰块的拆装不会影响系统。
 
 每面旗都有自己的控制台。右键核心本身，就能设置透明 PNG 图片、位置、等比缩放、旋转、镜像和四档飘扬幅度，也可以让旗面沿旗杆匀速升降、停止或复位。旗布一侧固定在杆上，柔波从杆侧向自由端展开；透明区域采用 alpha 裁切实体绘制，并保留普通实体投影，具体阴影表现仍由客户端与光影实现决定。
 
 你还可以一次选择多张本地 PNG，加入本次客户端会话的本地图库，在核心控制台的图库按钮中打开两行五列的缩略图窗口点选预览，或将条目移出本地图库；本地列表不复制文件或擅自上传，缩略图仅在当前客户端会话缓存。只有点击“上传并应用”才会把图片分块发给服务端，并同时提交当时草稿里的姿态、镜像与飘扬幅度。服务端共享图库也使用相同的缩略图窗口直接点选，每张图都在固定格子内等比显示，不随原图尺寸撑大界面；管理员也可以把图片放入服务端目录导入。若图片请求暂时未完成，客户端会保留重试机会；重新登录会清除上一会话待处理的请求和本地缩略图。远程控制盘需直接对着核心 Shift＋右键绑定，或按有效名称绑定，再持盘使用即可打开同一套控制台。核心改名后绑定仍跟随，旧核心被拆后不会误控同坐标的新系统。
 
-红石自动化也按核心管理。核心读取自身六邻的普通/直接信号；当且仅当底座紧贴核心正下方时，底座还贡献自身六邻及正下方朝上的信号。两处各取最大后合并为一份，只做一次边沿判定；杆身和顶饰即使通电也不会参与。上升沿与下降沿可分别设为无动作、向上、向下或停止，并设置移动距离与时长；持续供电不会反复触发。服务端配置仍为 19 项中文说明，本分支没有新增渲染距离、性能探针或其他配置项。
+红石自动化也按核心管理。核心读取自身六邻的普通/直接信号；当且仅当底座紧贴核心正下方时，底座还贡献自身六邻及正下方朝上的信号。两处各取最大后合并为一份，只做一次边沿判定；杆身和顶饰即使通电也不会参与。上升沿与下降沿可分别设为无动作、向上、向下或停止，并设置移动距离与时长；持续供电不会反复触发。服务端配置为 20 项中文说明（r38 新增 `defaultFlagVisible`，默认隐藏），本分支没有新增渲染距离、性能探针或其他配置项。
 
 调试功能直接作用于已有的旗帜系统：核心里仍是同步、渲染、移动和保存的权威实体，模板和批处理不会创建平行数据源。`/flagbatch` 与扳手面板共享同一预览、权限、过期与撤销检查；纯指令即可完成全部批处理，不要求客户端打开某项界面。调试扳手仅是可选的图形入口，平时搭建和个性化旗帜不需要它。复制只有直接取源、单次粘贴这一条路径；换图输入可用文件名或图库 ID，也可在 r36 的扳手图库弹窗点选规范 ID 填入输入框，二者都只生成预览、在确认前完成解析/入库。
 
@@ -59,13 +61,13 @@
 **Author:** YuTong_wind<br>
 **Tagline:** A fresh, animated take on Minecraft banners. Put down the vanilla banners!
 
-**About:** Yutong's Flag turns decoration into a living centerpiece. Version 1.0.1-alpha-r37 makes batch-preview confirmation commands click-to-fill: the underlined `/flagbatch confirm <token>` in chat feedback or the debug wrench can be clicked to put the command into the chat bar, but the player must still press Enter to send it. It uses the vanilla command-suggest action only, never automatic command execution; OP permission, token freshness, expiry, target scope and state are still validated on the server. The Confirm button and manual typing remain available. This release also includes updated wrench and creative-tab artwork. Version 1.0.1-alpha-r36's bounded two-row, five-column gallery thumbnail picker remains: each page shows up to ten images inside fixed cells with an inset 96 x 66 preview area, uniformly scaled and centred with a border, truncated label, and selection highlight. Picking a server gallery thumbnail in the core console selects that canonical ID for the flag preview only; Apply Gallery Image remains the submit action. Picking a local PNG previews it, while Upload & Apply keeps the original chunked upload and validation path. In the OP-only Debug Wrench, a gallery pick fills the image field only; Replace Art or Enter still requests the server-side pending preview before confirmation. Filenames or gallery IDs remain supported in the field and in `/flagbatch image`. Thumbnail caches are client-session-only, local previews are bounded and never upload automatically, and missing server images are requested at a spaced rate. Capture and single-paste remain: right-click a valid core to capture a template, then sneak + right-click a surface to paste one independent flag beside that face; there are no directional line-copy controls or commands. Templates exclude name, UUID, position, entity, and live movement. `/flagbatch` still previews, confirms, and undoes bulk show, hide, move, stop, reset, pose, animation, redstone, template application, artwork replacement, and clearing within the nearest 256 loaded valid flags in the current dimension, default radius 64 blocks (1-256), without loading chunks. Previews expire after about two minutes or when targets, input, or permissions change; only the operator's most recent successful batch or direct paste can be undone, and radius, template, preview, and undo records live in session memory. Network protocol 17 and its 15 packet types are unchanged in r37, so update both sides together and do not mix with protocol 16 (r34) or older releases. The 19 configuration entries, persistence, gallery format, default-hidden visibility behavior, continuous movement, and linked core/base redstone remain. This branch excludes distant rendering, LOD, probes, telemetry, and parallel flag data sources. This is a proprietary personal-use license, not an open-source license.
+**About:** Yutong's Flag turns decoration into a living centerpiece. Version 1.0.1-alpha-r38 makes only the clickable `/flagbatch confirm <token>` command aqua and underlined in batch previews; the surrounding notice keeps its normal color. Clicking still uses the vanilla command-suggest action to fill the chat bar, and the player must press Enter to send and confirm. The OP-only Debug Wrench now remembers the source flag's current lift relative to its own bottom when capturing: a pasted copy settles at the same offset above its own new bottom, so a source lifted 10 blocks produces a new flag resting at plus 10 blocks. The pasted flag is stationary and copies neither movement progress nor speed, remaining time, direction, or redstone state; normal Stop and Reset still apply. Server configuration adds `defaultFlagVisible` (default `false`) for new flags and legacy records without a stored visibility value. Changing this default never overrides flag records that already saved shown or hidden state, and the console still offers Show flag and Hide flag. Configuration grows from 19 to 20 entries, while the network protocol remains 17 with 15 registered packets and unchanged NBT and gallery layouts; use r38 on both client and server. The r37 click-to-fill flow (now aqua in r38), r36 bounded two-row, five-column gallery thumbnail picker, r35 capture and single-paste path, range batching with preview/confirm/undo, vanilla entity tracking, and linked base redstone input all remain available.
 
 ## 游戏内与元数据
 
 - Forge 模组显示名：`Yutong's Flag`（Forge 1.20.1 的 `mods.toml` 显示名字段不随客户端语言切换；中文客户端中，模组控制台标题、独立创造物品栏名称与相关界面显示“雨桐的旗帜”，英文客户端显示 `Yutong's Flag`）。
 - 控制台标题：中文“雨桐的旗帜 · 控制台”，英文 `Yutong's Flag · Control Console`。
 - 独立创造物品栏：中文“雨桐的旗帜”，英文 `Yutong's Flag`。
-- `modId` 与全部资源命名空间保持 `yutong_flag`；当前发布文件名 `yutong-flag-1.0.1-alpha-r37.jar`，不是模组 ID。r37 沿用协议 `17`，仍注册 15 种包，没有新增、删除或修改网络包：可点击填写的预览确认只是聊天组件建议与客户端面板显示，填入后仍由玩家按 Enter 发原命令。请双端同时更新到 r37；不能与 r34（`16`）、r33（`15`）、r32（`14`）或更早版本混用。19 项配置键及默认值、图库格式、核心 NBT 与实体持久化沿用；取源模板、范围、待确认预览与撤销记录不写存档。仍不包含远距渲染配置、性能探针或自动上传遥测。
+- `modId` 与全部资源命名空间保持 `yutong_flag`；当前发布文件名 `yutong-flag-1.0.1-alpha-r38.jar`，不是模组 ID。r38 沿用协议 `17`，仍注册 15 种包，没有新增、删除或修改网络包：确认命令天蓝色仍由客户端聊天组件样式决定；复制举升高度的记录保存在现有调试会话的内存中，`WrenchState` 线格式不新增字段；默认显隐由服务端配置在缺失/新建时初始化。请双端同时更新到 r38；不能与 r34（`16`）、r33（`15`）、r32（`14`）或更早版本混用。配置为 20 项，新增 `defaultFlagVisible=false`，其余 19 项键及默认值沿用；图库格式、核心 NBT 与实体持久化不变，核心的 `visible` 仍按原字段保存读取。取源模板、范围、待确认预览与撤销记录不写存档。仍不包含远距渲染配置、性能探针或自动上传遥测。
 - 作者署名、邮箱与简介用于发布资料；Forge 元数据包含作者 `YuTong_wind`、英文简介，以及 `displayURL="https://github.com/YutongWind/yutong-flag"` 和 `issueTrackerURL="https://github.com/YutongWind/yutong-flag/issues"`。游戏内模组列表的项目页面与问题反馈入口分别打开仓库主页和 Issues 页面，不包含自动更新检查或后台上传。
 - 授权以 [LICENSE](LICENSE) 全文为准，不使用 MIT 或其它开源许可。
